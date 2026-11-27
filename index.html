@@ -44,6 +44,7 @@
     .btn-call:hover { background: #15803d; }
     .btn-reset { background: #ef4444; color: #fff; }
     .btn-share { background: var(--primary); color: #fff; }
+    .btn-wa { background: #25D366; color: #fff; }
     .history { font-size: 0.95rem; color: var(--muted); margin-bottom: 14px; }
     .board {
       display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px;
@@ -137,7 +138,8 @@
       </div>
       <div class="share-row" id="generated-link-row" style="display:none;">
         <input type="text" id="share-url-output" readonly />
-        <button class="action btn-call" onclick="copyShareLink()">Copy Link</button>
+        <button class="action btn-call" onclick="copyShareLink()">Copy</button>
+        <button class="action btn-wa" onclick="sendWhatsApp()">WhatsApp</button>
       </div>
     </div>
   </section>
@@ -151,7 +153,7 @@
       </div>
       <div style="display:flex; gap:8px;">
         <button class="action btn-share" onclick="loadNewRandomTicket()">New Ticket</button>
-        <button class="action btn-call" onclick="copyCurrentPlayerTicket()">Share This Ticket</button>
+        <button class="action btn-call" onclick="copyCurrentPlayerTicket()">Share Ticket</button>
       </div>
     </div>
 
@@ -169,12 +171,10 @@
 </div>
 
 <script>
-  // --- STATE ---
   let calledNumbers = [];
   let currentTicket = [];
   let markedSet = new Set();
 
-  // --- TABS ---
   function switchTab(mode) {
     document.getElementById('tab-host').classList.toggle('active', mode === 'host');
     document.getElementById('tab-player').classList.toggle('active', mode === 'player');
@@ -182,7 +182,6 @@
     document.getElementById('panel-player').classList.toggle('active', mode === 'player');
   }
 
-  // --- HOST / CALLER LOGIC ---
   function buildMasterBoard() {
     const board = document.getElementById('master-board');
     board.innerHTML = '';
@@ -228,20 +227,19 @@
     if (!confirm('Reset the 1–90 caller board?')) return;
     calledNumbers = [];
     document.getElementById('current-num').textContent = '--';
-    document.getElementById('called-count').textContent = '0';
-    document.getElementById('last-five').textContent = 'None yet';
+document.getElementById('called-count').textContent = '0';
+document.getElementById('last-five').textContent = 'None yet';
 document.getElementById('call-phrase').textContent = 'Ready to start!';
 buildMasterBoard();
 }
-// --- VALID TAMBOLA TICKET GENERATOR (3x9, 5 per row, sorted columns) ---
 function generateValidTicket() {
 while (true) {
 const colCounts = new Array(9).fill(1);
 let remaining = 6;
 while (remaining > 0) {
 const c = Math.floor(Math.random() * 9);
-if (colCounts[c] < 3) {
-colCounts[c]++;
+if (colCounts.at(c) < 3) {
+colCounts.splice(c, 1, colCounts.at(c) + 1);
 remaining--;
 }
 }
@@ -253,24 +251,24 @@ new Array(9).fill(0)
 const rowCounts = new Array(3).fill(0);
 let valid = true;
 const colsOrder = Array.from({ length: 9 }, (_, i) => i).sort(
-(a, b) => colCounts[b] - colCounts[a]
+(a, b) => colCounts.at(b) - colCounts.at(a)
 );
 for (const c of colsOrder) {
-const needed = colCounts[c];
+const needed = colCounts.at(c);
 const availableRows = Array.from({ length: 3 }, (_, r) => r).filter(
-(r) => rowCounts[r] < 5
+(r) => rowCounts.at(r) < 5
 );
 if (availableRows.length < needed) {
 valid = false;
 break;
 }
 availableRows.sort(
-(a, b) => rowCounts[a] - rowCounts[b] || Math.random() - 0.5
+(a, b) => rowCounts.at(a) - rowCounts.at(b) || Math.random() - 0.5
 );
 for (let i = 0; i < needed; i++) {
-const r = availableRows[i];
-layout[r][c] = 1;
-rowCounts[r]++;
+const r = availableRows.at(i);
+layout.at(r).splice(c, 1, 1);
+rowCounts.splice(r, 1, rowCounts.at(r) + 1);
 }
 }
 if (!valid || rowCounts.some((cnt) => cnt !== 5)) continue;
@@ -285,31 +283,32 @@ const max = c === 8 ? 90 : c * 10 + 9;
 const pool = [];
 for (let n = min; n <= max; n++) pool.push(n);
 pool.sort(() => Math.random() - 0.5);
-const picked = pool.slice(0, colCounts[c]).sort((a, b) => a - b);
+const picked = pool.slice(0, colCounts.at(c)).sort((a, b) => a - b);
 let idx = 0;
 for (let r = 0; r < 3; r++) {
-if (layout[r][c] === 1) {
-ticket[r][c] = picked[idx++];
+if (layout.at(r).at(c) === 1) {
+ticket.at(r).splice(c, 1, picked.at(idx++));
 }
 }
 }
 return ticket;
 }
 }
-// --- ENCODE / DECODE SHAREABLE URL ---
+// --- WHATSAPP-SAFE ENCODE / DECODE ---
 function encodeTicket(ticket, playerName) {
-const flat = ticket.flat().join(',');
-const payload = JSON.stringify({ t: flat, n: playerName || '' });
-return btoa(encodeURIComponent(payload));
+const flat = ticket.flat().join('-');
+const cleanName = (playerName || '').replace(/[^a-zA-Z0-9 ]/g, '').trim().replace(/\s+/g, '_');
+return cleanName ? flat + '~' + cleanName : flat;
 }
 function decodeTicket(encoded) {
 try {
-const json = decodeURIComponent(atob(encoded));
-const data = JSON.parse(json);
-const nums = data.t.split(',').map(Number);
-if (nums.length !== 27) return null;
+const parts = encoded.split('~');
+const numsStr = parts.at(0) || '';
+const rawName = parts.at(1) || '';
+const nums = numsStr.split('-').map(Number);
+if (nums.length !== 27 || nums.some(isNaN)) return null;
 const grid = [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)];
-return { ticket: grid, name: data.n || '' };
+return { ticket: grid, name: rawName.replace(/_/g, ' ') };
 } catch (e) {
 return null;
 }
@@ -326,15 +325,30 @@ document.getElementById('generated-link-row').style.display = 'flex';
 function copyShareLink() {
 const input = document.getElementById('share-url-output');
 input.select();
+if (navigator.clipboard && window.isSecureContext) {
 navigator.clipboard.writeText(input.value);
-alert('Ticket link copied! Send it to your player.');
+} else {
+document.execCommand('copy');
+}
+alert('Ticket link copied!');
+}
+function sendWhatsApp() {
+const url = document.getElementById('share-url-output').value;
+if (!url) return;
+const name = document.getElementById('player-name-input').value.trim();
+const msg = (name ? 'Hi ' + name + '! ' : '') + 'Here is your Tambola ticket: ' + url;
+window.open('whatsapp.com' + encodeURIComponent(msg), '_blank');
 }
 function copyCurrentPlayerTicket() {
 const code = encodeTicket(currentTicket, '');
 const baseUrl = window.location.origin + window.location.pathname;
 const url = baseUrl + '?ticket=' + code;
+if (navigator.clipboard && window.isSecureContext) {
 navigator.clipboard.writeText(url);
-alert('Your current ticket link has been copied!');
+} else {
+prompt('Copy your ticket link:', url);
+}
+alert('Your current ticket link is ready to share!');
 }
 // --- PLAYER TICKET RENDERING & CLAIMS ---
 function renderTicket(ticket, ownerName) {
@@ -347,7 +361,7 @@ const gridEl = document.getElementById('ticket-grid');
 gridEl.innerHTML = '';
 for (let r = 0; r < 3; r++) {
 for (let c = 0; c < 9; c++) {
-const val = ticket[r][c];
+const val = ticket.at(r).at(c);
 const cell = document.createElement('div');
 if (val === 0) {
 cell.className = 't-cell empty';
