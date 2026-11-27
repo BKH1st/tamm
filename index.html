@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tambola / Housie Live</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --accent: #16a34a;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 16px; }
+    header h1 { margin: 0 0 8px; font-size: 1.8rem; }
+    .tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 10px 20px; border: 2px solid var(--primary); background: #fff;
+      color: var(--primary); font-weight: 700; border-radius: 8px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .panel { display: none; background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    .panel.active { display: block; }
+
+    /* Host Mode Styles */
+    .caller-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    .current-ball {
+      width: 90px; height: 90px; border-radius: 50%; background: var(--primary); color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 2.4rem; font-weight: 800;
+      box-shadow: 0 6px 16px rgba(37,99,235,0.35);
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button.action {
+      padding: 12px 18px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 1rem;
+    }
+    .btn-call { background: var(--accent); color: #fff; }
+    .btn-call:hover { background: #15803d; }
+    .btn-reset { background: #ef4444; color: #fff; }
+    .btn-share { background: var(--primary); color: #fff; }
+    .history { font-size: 0.95rem; color: var(--muted); margin-bottom: 14px; }
+    .board {
+      display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px;
+    }
+    .cell-num {
+      aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+      border: 1px solid var(--border); border-radius: 6px; font-weight: 600; font-size: 0.95rem;
+      background: #f8fafc; color: #64748b; transition: 0.2s;
+    }
+    .cell-num.called { background: var(--primary); color: #fff; border-color: var(--primary-dark); font-weight: 800; }
+
+    /* Share Box */
+    .share-box {
+      margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border);
+    }
+    .share-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .share-row input {
+      flex: 1; min-width: 220px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;
+    }
+
+    /* Player Mode Styles */
+    .ticket-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .ticket-grid {
+      display: grid; grid-template-columns: repeat(9, 1fr); border: 3px solid #1e293b; border-radius: 8px; overflow: hidden;
+      background: #fff;
+    }
+    .t-cell {
+      aspect-ratio: 1.1; border: 1px solid #94a3b8; display: flex; align-items: center; justify-content: center;
+      font-size: 1.25rem; font-weight: 800; user-select: none;
+    }
+    .t-cell.empty { background: #e2e8f0; }
+    .t-cell.num { cursor: pointer; background: #fff; color: #0f172a; }
+    .t-cell.num.marked { background: #fef08a; color: #b91c1c; position: relative; }
+    .t-cell.num.marked::after {
+      content: "✕"; position: absolute; font-size: 1.8rem; color: rgba(220, 38, 38, 0.55);
+    }
+
+    .claims { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 20px; }
+    .claim-badge {
+      padding: 10px; border-radius: 8px; border: 1px solid var(--border); text-align: center;
+      font-weight: 700; font-size: 0.9rem; background: #f8fafc; color: var(--muted);
+    }
+    .claim-badge.won { background: #dcfce7; border-color: #16a34a; color: #15803d; }
+
+    @media (max-width: 600px) {
+      .t-cell { font-size: 1rem; }
+      .cell-num { font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🎱 Tambola / Housie</h1>
+    <div class="tabs">
+      <button class="tab-btn active" id="tab-host" onclick="switchTab('host')">🎙️ Host / Caller</button>
+      <button class="tab-btn" id="tab-player" onclick="switchTab('player')">🎟️ Player Ticket</button>
+    </div>
+  </header>
+
+  <!-- HOST / CALLER PANEL -->
+  <section id="panel-host" class="panel active">
+    <div class="caller-top">
+      <div style="display:flex; align-items:center; gap:16px;">
+        <div class="current-ball" id="current-num">--</div>
+        <div>
+          <div style="font-weight:700; font-size:1.1rem;" id="call-phrase">Ready to start!</div>
+          <div style="color:var(--muted); font-size:0.9rem;">Called: <span id="called-count">0</span> / 90</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="action btn-call" onclick="callNextNumber()">Call Next Number</button>
+        <label style="font-size:0.9rem; font-weight:600; cursor:pointer;">
+          <input type="checkbox" id="voice-toggle" checked /> 🔊 Voice
+        </label>
+        <button class="action btn-reset" onclick="resetGame()">Reset</button>
+      </div>
+    </div>
+
+    <div class="history">Last 5 numbers: <strong id="last-five">None yet</strong></div>
+    <div class="board" id="master-board"></div>
+
+    <div class="share-box">
+      <strong>📤 Share Unique Player Ticket Links (WhatsApp / Friends):</strong>
+      <p style="margin:4px 0 8px; font-size:0.9rem; color:var(--muted);">
+        Generate a unique ticket URL for each player. When they open it, it opens directly in Player Mode with their assigned ticket!
+      </p>
+      <div class="share-row">
+        <input type="text" id="player-name-input" placeholder="Optional: Player Name (e.g. Rahul)" />
+        <button class="action btn-share" onclick="createShareLink()">Generate Ticket Link</button>
+      </div>
+      <div class="share-row" id="generated-link-row" style="display:none;">
+        <input type="text" id="share-url-output" readonly />
+        <button class="action btn-call" onclick="copyShareLink()">Copy Link</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLAYER PANEL -->
+  <section id="panel-player" class="panel">
+    <div class="ticket-header">
+      <div>
+        <strong id="ticket-owner" style="font-size:1.1rem;">Your Tambola Ticket</strong>
+        <div style="font-size:0.85rem; color:var(--muted);">Tap numbers as the host calls them</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="action btn-share" onclick="loadNewRandomTicket()">New Ticket</button>
+        <button class="action btn-call" onclick="copyCurrentPlayerTicket()">Share This Ticket</button>
+      </div>
+    </div>
+
+    <div class="ticket-grid" id="ticket-grid"></div>
+
+    <div class="claims">
+      <div class="claim-badge" id="claim-early5">Early Five (0/5)</div>
+      <div class="claim-badge" id="claim-top">Top Line (0/5)</div>
+      <div class="claim-badge" id="claim-mid">Middle Line (0/5)</div>
+      <div class="claim-badge" id="claim-bot">Bottom Line (0/5)</div>
+      <div class="claim-badge" id="claim-corners">Corners (0/4)</div>
+      <div class="claim-badge" id="claim-full">Full House (0/15)</div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // --- STATE ---
+  let calledNumbers = [];
+  let currentTicket = []; // 3x9 array
+  let markedSet = new Set();
+
+  // --- TABS ---
+  function switchTab(mode) {
+    document.getElementById('tab-host').classList.toggle('active', mode === 'host');
+    document.getElementById('tab-player').classList.toggle('active', mode === 'player');
+    document.getElementById('panel-host').classList.toggle('active', mode === 'host');
+    document.getElementById('panel-player').classList.toggle('active', mode === 'player');
+  }
+
+  // --- HOST / CALLER LOGIC ---
+  function buildMasterBoard() {
+    const board = document.getElementById('master-board');
+    board.innerHTML = '';
+    for (let i = 1; i <= 90; i++) {
+      const div = document.createElement('div');
+      div.className = 'cell-num' + (calledNumbers.includes(i) ? ' called' : '');
+      div.id = 'board-' + i;
+      div.textContent = i;
+      board.appendChild(div);
+    }
+  }
+
+  function callNextNumber() {
+    if (calledNumbers.length >= 90) {
+      alert('All 90 numbers have been called!');
+      return;
+    }
+    let num;
+    do {
+      num = Math.floor(Math.random() * 90) + 1;
+    } while (calledNumbers.includes(num));
+
+    calledNumbers.push(num);
+    document.getElementById('current-num').textContent = num;
+    document.getElementById('called-count').textContent = calledNumbers.length;
+    document.getElementById('board-' + num).classList.add('called');
+
+    const last5 = [...calledNumbers].slice(-5).reverse().join(', ');
+    document.getElementById('last-five').textContent = last5;
+
+    const phrase = num < 10 ? `Single number ${num}` : `Number ${num}`;
+    document.getElementById('call-phrase').textContent = phrase;
+
+    if (document.getElementById('voice-toggle').checked && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(phrase);
+      utter.rate = 0.95;
+      window.speechSynthesis.speak(utter);
+    }
+  }
+
+  function resetGame() {
+    if (!confirm('Reset the 1–90 caller board?')) return;
+    calledNumbers = [];
+    document.getElementById('current-num').textContent = '--';
+    document.getElementById('called-count').textContent = '0';
+    document.getElementById('last-five').textContent = 'None yet';
+document.getElementById('call-phrase').textContent = 'Ready to start!';
+buildMasterBoard();
+}
+// --- VALID TAMBOLA TICKET GENERATOR (3x9, 5 per row, sorted columns) ---
+function generateValidTicket() {
+while (true) {
+// Decide how many numbers per column (sum = 15, each col 1..3)
+const colCounts = Array(9).fill(1);
+let remaining = 6;
+while (remaining > 0) {
+const c = Math.floor(Math.random() * 9);
+if (colCounts[c] < 3) { colCounts[c]++; remaining--; }
+}
+// Build binary layout 3x9 with 5 ones per row
+const layout = Array.from({ length: 3 }, () => Array(9).fill(0));
+const rowCounts =;
+let valid = true;
+// Place columns with 3 items first, then 2, then 1
+const colsOrder = [0,1,2,3,4,5,6,7,8].sort((a,b) => colCounts[b] - colCounts[a]);
+for (const c of colsOrder) {
+const needed = colCounts[c];
+const availableRows = [0, 1, 2].filter(r => rowCounts[r] < 5);
+if (availableRows.length < needed) { valid = false; break; }
+// Sort available rows by fewest items so far + slight randomness
+availableRows.sort((a, b) => (rowCounts[a] - rowCounts[b]) || (Math.random() - 0.5));
+for (let i = 0; i < needed; i++) {
+const r = availableRows[i];
+layout[r][c] = 1;
+rowCounts[r]++;
+}
+}
+if (!valid || rowCounts.some(cnt => cnt !== 5)) continue;
+// Fill actual sorted numbers per column
+const ticket = Array.from({ length: 3 }, () => Array(9).fill(0));
+for (let c = 0; c < 9; c++) {
+const min = c === 0 ? 1 : c * 10;
+const max = c === 8 ? 90 : c * 10 + 9;
+const pool = [];
+for (let n = min; n <= max; n++) pool.push(n);
+pool.sort(() => Math.random() - 0.5);
+const picked = pool.slice(0, colCounts[c]).sort((a, b) => a - b);
+let idx = 0;
+for (let r = 0; r < 3; r++) {
+if (layout[r][c] === 1) ticket[r][c] = picked[idx++];
+}
+}
+return ticket;
+}
+}
+// --- ENCODE / DECODE SHAREABLE URL ---
+function encodeTicket(ticket, playerName = '') {
+const flat = ticket.flat().join(',');
+const payload = JSON.stringify({ t: flat, n: playerName });
+return btoa(encodeURIComponent(payload));
+}
+function decodeTicket(encoded) {
+try {
+const json = decodeURIComponent(atob(encoded));
+const data = JSON.parse(json);
+const nums = data.t.split(',').map(Number);
+if (nums.length !== 27) return null;
+const grid = [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)];
+return { ticket: grid, name: data.n || '' };
+} catch (e) {
+return null;
+}
+}
+function createShareLink() {
+const name = document.getElementById('player-name-input').value.trim();
+const t = generateValidTicket();
+const code = encodeTicket(t, name);
+const baseUrl = window.location.origin + window.location.pathname;
+const fullUrl = ${baseUrl}?ticket=${code};
+document.getElementById('share-url-output').value = fullUrl;
+document.getElementById('generated-link-row').style.display = 'flex';
+}
+function copyShareLink() {
+const input = document.getElementById('share-url-output');
+input.select();
+navigator.clipboard.writeText(input.value);
+alert('Ticket link copied! Send it to your player.');
+}
+function copyCurrentPlayerTicket() {
+const code = encodeTicket(currentTicket);
+const baseUrl = window.location.origin + window.location.pathname;
+const url = ${baseUrl}?ticket=${code};
+navigator.clipboard.writeText(url);
+alert('Your current ticket link has been copied!');
+}
+// --- PLAYER TICKET RENDERING & CLAIMS ---
+function renderTicket(ticket, ownerName = '') {
+currentTicket = ticket;
+markedSet.clear();
+document.getElementById('ticket-owner').textContent = ownerName ? ${ownerName}'s Ticket : 'Your Tambola Ticket';
+const gridEl = document.getElementById('ticket-grid');
+gridEl.innerHTML = '';
+for (let r = 0; r < 3; r++) {
+for (let c = 0; c < 9; c++) {
+const val = ticket[r][c];
+const cell = document.createElement('div');
+if (val === 0) {
+cell.className = 't-cell empty';
+} else {
+cell.className = 't-cell num';
+cell.textContent = val;
+cell.onclick = () => {
+if (markedSet.has(val)) {
+markedSet.delete(val);
+cell.classList.remove('marked');
+} else {
+markedSet.add(val);
+cell.classList.add('marked');
+}
+updateClaims();
+};
+}
+gridEl.appendChild(cell);
+}
+}
+updateClaims();
+}
+function updateClaims() {
+const row0 = currentTicket[0].filter(n => n > 0);
+const row1 = currentTicket[1].filter(n => n > 0);
+const row2 = currentTicket[2].filter(n => n > 0);
+const m0 = row0.filter(n => markedSet.has(n)).length;
+const m1 = row1.filter(n => markedSet.has(n)).length;
+const m2 = row2.filter(n => markedSet.has(n)).length;
+const totalMarked = m0 + m1 + m2;
+// Corners: leftmost and rightmost non-zero numbers of Top and Bottom rows
+const corners = [row0[0], row0[row0.length - 1], row2[0], row2[row2.length - 1]];
+const mCorners = corners.filter(n => markedSet.has(n)).length;
+setClaimState('claim-early5', Early Five (${Math.min(totalMarked, 5)}/5), totalMarked >= 5);
+setClaimState('claim-top', Top Line (${m0}/5), m0 === 5);
+setClaimState('claim-mid', Middle Line (${m1}/5), m1 === 5);
+setClaimState('claim-bot', Bottom Line (${m2}/5), m2 === 5);
+setClaimState('claim-corners', Corners (${mCorners}/4), mCorners === 4);
+setClaimState('claim-full', Full House (${totalMarked}/15), totalMarked === 15);
+}
+function setClaimState(id, text, won) {
+const el = document.getElementById(id);
+el.textContent = won ? 🎉 ${text} : text;
+el.classList.toggle('won', won);
+}
+function loadNewRandomTicket() {
+// Clear query param if user wants a fresh local ticket
+window.history.replaceState({}, '', window.location.pathname);
+renderTicket(generateValidTicket());
+}
+// --- INIT ON PAGE LOAD ---
+buildMasterBoard();
+const params = new URLSearchParams(window.location.search);
+const sharedCode = params.get('ticket');
+if (sharedCode) {
+const decoded = decodeTicket(sharedCode);
+if (decoded) {
+renderTicket(decoded.ticket, decoded.name);
+switchTab('player');
+} else {
+renderTicket(generateValidTicket());
+}
+} else {
+renderTicket(generateValidTicket());
+}
