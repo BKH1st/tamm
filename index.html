@@ -171,7 +171,7 @@
 <script>
   // --- STATE ---
   let calledNumbers = [];
-  let currentTicket = []; // 3x9 array
+  let currentTicket = [];
   let markedSet = new Set();
 
   // --- TABS ---
@@ -210,10 +210,10 @@
     document.getElementById('called-count').textContent = calledNumbers.length;
     document.getElementById('board-' + num).classList.add('called');
 
-    const last5 = [...calledNumbers].slice(-5).reverse().join(', ');
+    const last5 = calledNumbers.slice(-5).reverse().join(', ');
     document.getElementById('last-five').textContent = last5;
 
-    const phrase = num < 10 ? `Single number ${num}` : `Number ${num}`;
+    const phrase = num < 10 ? 'Single number ' + num : 'Number ' + num;
     document.getElementById('call-phrase').textContent = phrase;
 
     if (document.getElementById('voice-toggle').checked && 'speechSynthesis' in window) {
@@ -236,34 +236,49 @@ buildMasterBoard();
 // --- VALID TAMBOLA TICKET GENERATOR (3x9, 5 per row, sorted columns) ---
 function generateValidTicket() {
 while (true) {
-// Decide how many numbers per column (sum = 15, each col 1..3)
-const colCounts = Array(9).fill(1);
+const colCounts = new Array(9).fill(1);
 let remaining = 6;
 while (remaining > 0) {
 const c = Math.floor(Math.random() * 9);
-if (colCounts[c] < 3) { colCounts[c]++; remaining--; }
+if (colCounts[c] < 3) {
+colCounts[c]++;
+remaining--;
 }
-// Build binary layout 3x9 with 5 ones per row
-const layout = Array.from({ length: 3 }, () => Array(9).fill(0));
-const rowCounts =;
+}
+const layout = [
+new Array(9).fill(0),
+new Array(9).fill(0),
+new Array(9).fill(0)
+];
+const rowCounts = new Array(3).fill(0);
 let valid = true;
-// Place columns with 3 items first, then 2, then 1
-const colsOrder = [0,1,2,3,4,5,6,7,8].sort((a,b) => colCounts[b] - colCounts[a]);
+const colsOrder = Array.from({ length: 9 }, (_, i) => i).sort(
+(a, b) => colCounts[b] - colCounts[a]
+);
 for (const c of colsOrder) {
 const needed = colCounts[c];
-const availableRows = [0, 1, 2].filter(r => rowCounts[r] < 5);
-if (availableRows.length < needed) { valid = false; break; }
-// Sort available rows by fewest items so far + slight randomness
-availableRows.sort((a, b) => (rowCounts[a] - rowCounts[b]) || (Math.random() - 0.5));
+const availableRows = Array.from({ length: 3 }, (_, r) => r).filter(
+(r) => rowCounts[r] < 5
+);
+if (availableRows.length < needed) {
+valid = false;
+break;
+}
+availableRows.sort(
+(a, b) => rowCounts[a] - rowCounts[b] || Math.random() - 0.5
+);
 for (let i = 0; i < needed; i++) {
 const r = availableRows[i];
 layout[r][c] = 1;
 rowCounts[r]++;
 }
 }
-if (!valid || rowCounts.some(cnt => cnt !== 5)) continue;
-// Fill actual sorted numbers per column
-const ticket = Array.from({ length: 3 }, () => Array(9).fill(0));
+if (!valid || rowCounts.some((cnt) => cnt !== 5)) continue;
+const ticket = [
+new Array(9).fill(0),
+new Array(9).fill(0),
+new Array(9).fill(0)
+];
 for (let c = 0; c < 9; c++) {
 const min = c === 0 ? 1 : c * 10;
 const max = c === 8 ? 90 : c * 10 + 9;
@@ -273,16 +288,18 @@ pool.sort(() => Math.random() - 0.5);
 const picked = pool.slice(0, colCounts[c]).sort((a, b) => a - b);
 let idx = 0;
 for (let r = 0; r < 3; r++) {
-if (layout[r][c] === 1) ticket[r][c] = picked[idx++];
+if (layout[r][c] === 1) {
+ticket[r][c] = picked[idx++];
+}
 }
 }
 return ticket;
 }
 }
 // --- ENCODE / DECODE SHAREABLE URL ---
-function encodeTicket(ticket, playerName = '') {
+function encodeTicket(ticket, playerName) {
 const flat = ticket.flat().join(',');
-const payload = JSON.stringify({ t: flat, n: playerName });
+const payload = JSON.stringify({ t: flat, n: playerName || '' });
 return btoa(encodeURIComponent(payload));
 }
 function decodeTicket(encoded) {
@@ -302,7 +319,7 @@ const name = document.getElementById('player-name-input').value.trim();
 const t = generateValidTicket();
 const code = encodeTicket(t, name);
 const baseUrl = window.location.origin + window.location.pathname;
-const fullUrl = ${baseUrl}?ticket=${code};
+const fullUrl = baseUrl + '?ticket=' + code;
 document.getElementById('share-url-output').value = fullUrl;
 document.getElementById('generated-link-row').style.display = 'flex';
 }
@@ -313,17 +330,19 @@ navigator.clipboard.writeText(input.value);
 alert('Ticket link copied! Send it to your player.');
 }
 function copyCurrentPlayerTicket() {
-const code = encodeTicket(currentTicket);
+const code = encodeTicket(currentTicket, '');
 const baseUrl = window.location.origin + window.location.pathname;
-const url = ${baseUrl}?ticket=${code};
+const url = baseUrl + '?ticket=' + code;
 navigator.clipboard.writeText(url);
 alert('Your current ticket link has been copied!');
 }
 // --- PLAYER TICKET RENDERING & CLAIMS ---
-function renderTicket(ticket, ownerName = '') {
+function renderTicket(ticket, ownerName) {
 currentTicket = ticket;
 markedSet.clear();
-document.getElementById('ticket-owner').textContent = ownerName ? ${ownerName}'s Ticket : 'Your Tambola Ticket';
+document.getElementById('ticket-owner').textContent = ownerName
+? ownerName + "'s Ticket"
+: 'Your Tambola Ticket';
 const gridEl = document.getElementById('ticket-grid');
 gridEl.innerHTML = '';
 for (let r = 0; r < 3; r++) {
@@ -335,7 +354,7 @@ cell.className = 't-cell empty';
 } else {
 cell.className = 't-cell num';
 cell.textContent = val;
-cell.onclick = () => {
+cell.onclick = function () {
 if (markedSet.has(val)) {
 markedSet.delete(val);
 cell.classList.remove('marked');
@@ -352,32 +371,30 @@ gridEl.appendChild(cell);
 updateClaims();
 }
 function updateClaims() {
-const row0 = currentTicket[0].filter(n => n > 0);
-const row1 = currentTicket[1].filter(n => n > 0);
-const row2 = currentTicket[2].filter(n => n > 0);
-const m0 = row0.filter(n => markedSet.has(n)).length;
-const m1 = row1.filter(n => markedSet.has(n)).length;
-const m2 = row2.filter(n => markedSet.has(n)).length;
+const row0 = currentTicket.at(0).filter((n) => n > 0);
+const row1 = currentTicket.at(1).filter((n) => n > 0);
+const row2 = currentTicket.at(2).filter((n) => n > 0);
+const m0 = row0.filter((n) => markedSet.has(n)).length;
+const m1 = row1.filter((n) => markedSet.has(n)).length;
+const m2 = row2.filter((n) => markedSet.has(n)).length;
 const totalMarked = m0 + m1 + m2;
-// Corners: leftmost and rightmost non-zero numbers of Top and Bottom rows
-const corners = [row0[0], row0[row0.length - 1], row2[0], row2[row2.length - 1]];
-const mCorners = corners.filter(n => markedSet.has(n)).length;
-setClaimState('claim-early5', Early Five (${Math.min(totalMarked, 5)}/5), totalMarked >= 5);
-setClaimState('claim-top', Top Line (${m0}/5), m0 === 5);
-setClaimState('claim-mid', Middle Line (${m1}/5), m1 === 5);
-setClaimState('claim-bot', Bottom Line (${m2}/5), m2 === 5);
-setClaimState('claim-corners', Corners (${mCorners}/4), mCorners === 4);
-setClaimState('claim-full', Full House (${totalMarked}/15), totalMarked === 15);
+const corners = [row0.at(0), row0.at(-1), row2.at(0), row2.at(-1)];
+const mCorners = corners.filter((n) => markedSet.has(n)).length;
+setClaimState('claim-early5', 'Early Five (' + Math.min(totalMarked, 5) + '/5)', totalMarked >= 5);
+setClaimState('claim-top', 'Top Line (' + m0 + '/5)', m0 === 5);
+setClaimState('claim-mid', 'Middle Line (' + m1 + '/5)', m1 === 5);
+setClaimState('claim-bot', 'Bottom Line (' + m2 + '/5)', m2 === 5);
+setClaimState('claim-corners', 'Corners (' + mCorners + '/4)', mCorners === 4);
+setClaimState('claim-full', 'Full House (' + totalMarked + '/15)', totalMarked === 15);
 }
 function setClaimState(id, text, won) {
 const el = document.getElementById(id);
-el.textContent = won ? 🎉 ${text} : text;
+el.textContent = won ? '🎉 ' + text : text;
 el.classList.toggle('won', won);
 }
 function loadNewRandomTicket() {
-// Clear query param if user wants a fresh local ticket
 window.history.replaceState({}, '', window.location.pathname);
-renderTicket(generateValidTicket());
+renderTicket(generateValidTicket(), '');
 }
 // --- INIT ON PAGE LOAD ---
 buildMasterBoard();
@@ -389,8 +406,8 @@ if (decoded) {
 renderTicket(decoded.ticket, decoded.name);
 switchTab('player');
 } else {
-renderTicket(generateValidTicket());
+renderTicket(generateValidTicket(), '');
 }
 } else {
-renderTicket(generateValidTicket());
+renderTicket(generateValidTicket(), '');
 }
