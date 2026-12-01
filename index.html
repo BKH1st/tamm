@@ -1,265 +1,980 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tambola</title>
-<style>
-:root{--bg:#fdf6e9;--card:#fff;--ink:#2b2118;--mute:#8a7a68;--acc:#c2410c;--acc2:#fed7aa;--line:#e7d9c3;--win:#15803d;--winbg:#dcfce7;
-box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1712;--card:#27201a;--ink:#f5ebdc;--mute:#a69784;--acc:#fb923c;--acc2:#7c2d12;--line:#3d3228;--win:#86efac;--winbg:#14532d}}
-*{box-sizing:border-box}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
-main{max-width:640px;margin:0 auto}
-h1{margin:0 0 12px;font-size:1.5rem}
-.tabs{display:flex;gap:8px;margin-bottom:14px}
-button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;border-radius:10px}
-button.primary,.tabs button.active{background:var(--acc);border-color:var(--acc);color:#fff}
-.panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-.panel.show{display:block}
-#called{font-size:4rem;font-weight:700;text-align:center;color:var(--acc);margin:4px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-#board{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:12px}
-#board div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;font-size:.8rem;color:var(--mute)}
-#board div.on{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
-input[type=text]{font:inherit;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);flex:1;min-width:0}
-#generated-link-row{display:none}
-#ticket-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin:12px 0}
-.t-cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:8px;font-weight:700;font-size:1.05rem}
-.t-cell.empty{background:var(--acc2);opacity:.5}
-.t-cell.num{border:2px solid var(--line);cursor:pointer;user-select:none}
-.t-cell.marked{background:var(--acc);color:#fff;border-color:var(--acc)}
-#claims{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.claim{padding:8px;border:1px solid var(--line);border-radius:8px;font-size:.9rem;color:var(--mute)}
-.claim.won{background:var(--winbg);color:var(--win);border-color:var(--win);font-weight:700}
-h2{font-size:1.1rem;margin:0}
-small{color:var(--mute)}
-</style>
-</head>
-<body>
-<main>
-<h1>🎲 Tambola</h1>
-<div class="tabs">
-<button id="tab-host" class="active">Host</button>
-<button id="tab-player">My Ticket</button>
-</div>
-
-<section id="panel-host" class="panel show">
-<div id="called">–</div>
-<div class="row" style="justify-content:center"><small id="count">0 / 90 called</small></div>
-<div class="row" style="justify-content:center">
-<button id="btn-next" class="primary">Call next number</button>
-<button id="btn-reset">Reset</button>
-</div>
-<div id="board"></div>
-<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-<h2>Create a ticket for a player</h2>
-<div class="row"><input type="text" id="player-name-input" placeholder="Player name (optional)"><button id="btn-gen-link">Generate link</button></div>
-<div class="row" id="generated-link-row">
-<input type="text" id="share-url-output" readonly>
-<button id="btn-copy-link">Copy</button>
-<button id="btn-wa-link">WhatsApp</button>
-</div>
-</section>
-
-<section id="panel-player" class="panel">
-<h2 id="ticket-owner">Your Tambola Ticket</h2>
-<small>Tap a number to mark it.</small>
-<div id="ticket-grid"></div>
-<div id="claims">
-<div class="claim" id="claim-early5"></div><div class="claim" id="claim-top"></div>
-<div class="claim" id="claim-mid"></div><div class="claim" id="claim-bot"></div>
-<div class="claim" id="claim-corners"></div><div class="claim" id="claim-full"></div>
-</div>
-<div class="row" style="margin-top:14px">
-<button id="btn-new-ticket">New ticket</button>
-<button id="btn-share-ticket">Copy ticket link</button>
-</div>
-</section>
-</main>
-
-<script>
-(function () {
-  var called = [], calledSet = new Set(), currentTicket = null, markedSet = new Set();
-  function $(id) { return document.getElementById(id); }
-
-  function switchTab(t) {
-    $('tab-host').classList.toggle('active', t === 'host');
-    $('tab-player').classList.toggle('active', t === 'player');
-    $('panel-host').classList.toggle('show', t === 'host');
-    $('panel-player').classList.toggle('show', t === 'player');
-  }
-
-  /* ---------- Host board ---------- */
-  function buildMasterBoard() {
-    var b = $('board'); b.innerHTML = '';
-    for (var n = 1; n <= 90; n++) {
-      var d = document.createElement('div');
-      d.id = 'b' + n; d.textContent = n; b.appendChild(d);
-    }
-  }
-  function callNextNumber() {
-    if (called.length >= 90) return;
-    var n;
-    do { n = Math.floor(Math.random() * 90) + 1; } while (calledSet.has(n));
-    calledSet.add(n); called.push(n);
-    $('b' + n).classList.add('on');
-    $('called').textContent = n;
-    $('count').textContent = called.length + ' / 90 called';
-    if (called.length === 90) $('btn-next').disabled = true;
-  }
-  function resetGame() {
-    if (called.length && !confirm('Reset the game?')) return;
-    called = []; calledSet.clear();
-    $('btn-next').disabled = false;
-    $('called').textContent = '–';
-    $('count').textContent = '0 / 90 called';
-    buildMasterBoard();
-  }
-
-  /* ---------- Ticket generation ---------- */
-  function shuffle(a) { return a.sort(function () { return Math.random() - 0.5; }); }
-  function generateValidTicket() {
-    while (true) {
-      var colCounts = [], i;
-      for (i = 0; i < 9; i++) colCounts.push(1);
-      var extra = 6;
-      while (extra > 0) {
-        var c = Math.floor(Math.random() * 9);
-        if (colCounts[c] < 3) { colCounts[c]++; extra--; }
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Tambola</title>
+    <style>
+      :root {
+        --bg: #fdf6e9;
+        --card: #fff;
+        --ink: #2b2118;
+        --mute: #8a7a68;
+        --acc: #c2410c;
+        --acc2: #fed7aa;
+        --line: #e7d9c3;
+        --win: #15803d;
+        --winbg: #dcfce7;
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
       }
-      var layout = [[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0]];
-      var rowCounts = [0, 0, 0], valid = true;
-      var order = shuffle([0,1,2,3,4,5,6,7,8]).sort(function (a, b) { return colCounts[b] - colCounts[a]; });
-      for (var oi = 0; oi < 9 && valid; oi++) {
-        var col = order[oi];
-        var rows = shuffle([0,1,2]).filter(function (r) { return rowCounts[r] < 5; })
-          .sort(function (a, b) { return rowCounts[a] - rowCounts[b] || Math.random() - 0.5; });
-        if (rows.length < colCounts[col]) { valid = false; break; }
-        for (i = 0; i < colCounts[col]; i++) { layout[rows[i]][col] = 1; rowCounts[rows[i]]++; }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #1c1712;
+          --card: #27201a;
+          --ink: #f5ebdc;
+          --mute: #a69784;
+          --acc: #fb923c;
+          --acc2: #7c2d12;
+          --line: #3d3228;
+          --win: #86efac;
+          --winbg: #14532d;
+        }
       }
-      if (!valid || rowCounts[0] !== 5 || rowCounts[1] !== 5 || rowCounts[2] !== 5) continue;
-      var ticket = [[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0]];
-      for (var c2 = 0; c2 < 9; c2++) {
-        var min = c2 === 0 ? 1 : c2 * 10, max = c2 === 8 ? 90 : c2 * 10 + 9, pool = [];
-        for (var n = min; n <= max; n++) pool.push(n);
-        var picked = shuffle(pool).slice(0, colCounts[c2]).sort(function (a, b) { return a - b; });
-        var idx = 0;
-        for (var r2 = 0; r2 < 3; r2++) if (layout[r2][c2] === 1) ticket[r2][c2] = picked[idx++];
+      * {
+        box-sizing: border-box;
       }
-      return ticket;
-    }
-  }
+      html {
+        scroll-padding-top: env(safe-area-inset-top, 0px);
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        padding: 16px;
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 1.5rem;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        padding: 9px 14px;
+        border-radius: 10px;
+      }
+      button.primary,
+      .tabs button.active {
+        background: var(--acc);
+        border-color: var(--acc);
+        color: #fff;
+      }
+      .panel {
+        display: none;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .panel.show {
+        display: block;
+      }
+      #called {
+        font-size: 4rem;
+        font-weight: 700;
+        text-align: center;
+        color: var(--acc);
+        margin: 4px 0;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin: 8px 0;
+      }
+      #board {
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 4px;
+        margin-top: 12px;
+      }
+      #board div {
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font-size: 0.8rem;
+        color: var(--mute);
+      }
+      #board div.on {
+        background: var(--acc);
+        color: #fff;
+        border-color: var(--acc);
+        font-weight: 700;
+      }
+      input[type="text"] {
+        font: inherit;
+        padding: 9px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--bg);
+        color: var(--ink);
+        flex: 1;
+        min-width: 0;
+      }
+      #generated-link-row {
+        display: none;
+      }
+      #ticket-grid {
+        display: grid;
+        grid-template-columns: repeat(9, 1fr);
+        gap: 4px;
+        margin: 12px 0;
+      }
+      .t-cell {
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        font-weight: 700;
+        font-size: 1.05rem;
+      }
+      .t-cell.empty {
+        background: var(--acc2);
+        opacity: 0.5;
+      }
+      .t-cell.num {
+        border: 2px solid var(--line);
+        cursor: pointer;
+        user-select: none;
+      }
+      .t-cell.marked {
+        background: var(--acc);
+        color: #fff;
+        border-color: var(--acc);
+      }
+      #claims {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .claim {
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font-size: 0.9rem;
+        color: var(--mute);
+      }
+      .claim.won {
+        background: var(--winbg);
+        color: var(--win);
+        border-color: var(--win);
+        font-weight: 700;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin: 0;
+      }
+      small {
+        color: var(--mute);
+      }
+      #live {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px;
+        margin: 10px 0;
+        text-align: center;
+      }
+      #p-last {
+        font-size: 3rem;
+        font-weight: 700;
+        color: var(--acc);
+        line-height: 1.1;
+      }
+      #p-recent {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin: 6px 0;
+      }
+      #p-recent span {
+        background: var(--acc2);
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: 0.85rem;
+      }
+      #pboard {
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 3px;
+        margin-top: 8px;
+      }
+      #pboard div {
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        font-size: 0.7rem;
+        color: var(--mute);
+      }
+      #pboard div.on {
+        background: var(--acc);
+        color: #fff;
+        border-color: var(--acc);
+        font-weight: 700;
+      }
+      .claim {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .claim button {
+        padding: 5px 8px;
+        font-size: 0.85rem;
+      }
+      .claim.lost {
+        opacity: 0.7;
+      }
+      .claim.bad {
+        border-color: #b91c1c;
+        color: #b91c1c;
+      }
+      #status {
+        font-size: 0.8rem;
+        color: var(--mute);
+      }
+      #winners div {
+        padding: 6px 0;
+        border-bottom: 1px solid var(--line);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>🎲 Tambola</h1>
+      <div class="tabs">
+        <button id="tab-host" class="active">Host</button>
+        <button id="tab-player">My Ticket</button>
+      </div>
 
-  /* ---------- Share links (hash: #t-<27 numbers>-<name words>) ---------- */
-  function encodeTicket(ticket, name) {
-    var flat = ticket[0].concat(ticket[1], ticket[2]).join('-');
-    var clean = (name || '').replace(/[^a-zA-Z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean).join('-');
-    return 't-' + flat + (clean ? '-' + clean : '');
-  }
-  function decodeTicket(code) {
-    try {
-      var p = code.replace(/^#/, '').split('-');
-      if (p[0] !== 't') return null;
-      var nums = p.slice(1, 28).map(Number);
-      if (nums.length !== 27 || nums.some(function (x) { return isNaN(x) || x < 0 || x > 90; })) return null;
-      return { ticket: [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)], name: p.slice(28).join(' ') };
-    } catch (e) { return null; }
-  }
-  function linkFor(ticket, name) {
-    return location.origin + location.pathname + '#' + encodeTicket(ticket, name);
-  }
-  function copyText(text, msg) {
-    function fallback() { prompt('Copy this link:', text); }
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(function () { alert(msg); }, fallback);
-    } else fallback();
-  }
-  function createShareLink() {
-    var name = $('player-name-input').value.trim();
-    $('share-url-output').value = linkFor(generateValidTicket(), name);
-    $('generated-link-row').style.display = 'flex';
-  }
+      <section id="panel-host" class="panel show">
+        <div id="called">–</div>
+        <div class="row" style="justify-content: center">
+          <small id="count">0 / 90 called</small>
+        </div>
+        <div class="row" style="justify-content: center">
+          <button id="btn-next" class="primary">Call next number</button>
+          <button id="btn-reset">Reset</button>
+        </div>
+        <div id="board"></div>
+        <hr
+          style="border: 0; border-top: 1px solid var(--line); margin: 16px 0"
+        />
+        <h2>Winners</h2>
+        <div id="winners">
+          <small
+            >No winners yet. Claims from players are checked
+            automatically.</small
+          >
+        </div>
+        <small id="peers-count"></small>
+        <hr
+          style="border: 0; border-top: 1px solid var(--line); margin: 16px 0"
+        />
+        <h2>Create a ticket for a player</h2>
+        <div class="row">
+          <input
+            type="text"
+            id="player-name-input"
+            placeholder="Player name (optional)"
+          /><button id="btn-gen-link">Generate link</button>
+        </div>
+        <div class="row" id="generated-link-row">
+          <input type="text" id="share-url-output" readonly />
+          <button id="btn-copy-link">Copy</button>
+          <button id="btn-wa-link">WhatsApp</button>
+        </div>
+      </section>
 
-  /* ---------- Player ticket ---------- */
-  function renderTicket(ticket, ownerName) {
-    currentTicket = ticket; markedSet.clear();
-    $('ticket-owner').textContent = ownerName ? ownerName + "’s Ticket" : 'Your Tambola Ticket';
-    var g = $('ticket-grid'); g.innerHTML = '';
-    for (var r = 0; r < 3; r++) for (var c = 0; c < 9; c++) {
-      (function (val) {
-        var cell = document.createElement('div');
-        if (val === 0) cell.className = 't-cell empty';
-        else {
-          cell.className = 't-cell num'; cell.textContent = val;
-          cell.addEventListener('click', function () {
-            if (markedSet.has(val)) { markedSet.delete(val); cell.classList.remove('marked'); }
-            else { markedSet.add(val); cell.classList.add('marked'); }
-            updateClaims();
+      <section id="panel-player" class="panel">
+        <h2 id="ticket-owner">Your Tambola Ticket</h2>
+        <div class="row">
+          <input type="text" id="my-name" placeholder="Your name" /><label
+            style="font-size: 0.85rem"
+            ><input type="checkbox" id="auto-mark" /> Auto-mark</label
+          >
+        </div>
+        <div id="status">Connecting to the game…</div>
+        <div id="live">
+          <small>Last number called</small>
+          <div id="p-last">–</div>
+          <div id="p-recent"></div>
+          <small id="p-count">0 / 90 called</small>
+          <div id="pboard"></div>
+        </div>
+        <small>Tap a number on your ticket to mark it.</small>
+        <div id="ticket-grid"></div>
+        <div id="claims">
+          <div class="claim" id="claim-early5"></div>
+          <div class="claim" id="claim-top"></div>
+          <div class="claim" id="claim-mid"></div>
+          <div class="claim" id="claim-bot"></div>
+          <div class="claim" id="claim-corners"></div>
+          <div class="claim" id="claim-full"></div>
+        </div>
+        <div class="row" style="margin-top: 14px">
+          <button id="btn-new-ticket">New ticket</button>
+          <button id="btn-share-ticket">Copy ticket link</button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (function () {
+        var called = [],
+          calledSet = new Set(),
+          currentTicket = null,
+          markedSet = new Set();
+        function $(id) {
+          return document.getElementById(id);
+        }
+
+        function switchTab(t) {
+          $("tab-host").classList.toggle("active", t === "host");
+          $("tab-player").classList.toggle("active", t === "player");
+          $("panel-host").classList.toggle("show", t === "host");
+          $("panel-player").classList.toggle("show", t === "player");
+        }
+
+        /* ---------- Host board ---------- */
+        function buildMasterBoard() {
+          var b = $("board");
+          b.innerHTML = "";
+          for (var n = 1; n <= 90; n++) {
+            var d = document.createElement("div");
+            d.id = "b" + n;
+            d.textContent = n;
+            b.appendChild(d);
+          }
+        }
+        function callNextNumber() {
+          if (called.length >= 90) return;
+          var n;
+          do {
+            n = Math.floor(Math.random() * 90) + 1;
+          } while (calledSet.has(n));
+          calledSet.add(n);
+          called.push(n);
+          $("b" + n).classList.add("on");
+          $("called").textContent = n;
+          $("count").textContent = called.length + " / 90 called";
+          if (called.length === 90) $("btn-next").disabled = true;
+          hostPublish();
+        }
+        function resetGame() {
+          if (called.length && !confirm("Reset the game?")) return;
+          called = [];
+          calledSet.clear();
+          $("btn-next").disabled = false;
+          $("called").textContent = "–";
+          $("count").textContent = "0 / 90 called";
+          buildMasterBoard();
+          winners = {};
+          rej = {};
+          processed = {};
+          epoch = Date.now();
+          renderWinners();
+          hostPublish();
+        }
+
+        /* ---------- Ticket generation ---------- */
+        function shuffle(a) {
+          return a.sort(function () {
+            return Math.random() - 0.5;
           });
         }
-        g.appendChild(cell);
-      })(ticket[r][c]);
-    }
-    updateClaims();
-  }
-  function setClaim(id, text, won) {
-    var el = $(id);
-    el.textContent = won ? '🎉 ' + text : text;
-    el.classList.toggle('won', won);
-  }
-  function updateClaims() {
-    var rows = currentTicket.map(function (row) { return row.filter(function (n) { return n > 0; }); });
-    var m = rows.map(function (r) { return r.filter(function (n) { return markedSet.has(n); }).length; });
-    var total = m[0] + m[1] + m[2];
-    var corners = [rows[0][0], rows[0][4], rows[2][0], rows[2][4]];
-    var mc = corners.filter(function (n) { return markedSet.has(n); }).length;
-    setClaim('claim-early5', 'Early Five (' + Math.min(total, 5) + '/5)', total >= 5);
-    setClaim('claim-top', 'Top Line (' + m[0] + '/5)', m[0] === 5);
-    setClaim('claim-mid', 'Middle Line (' + m[1] + '/5)', m[1] === 5);
-    setClaim('claim-bot', 'Bottom Line (' + m[2] + '/5)', m[2] === 5);
-    setClaim('claim-corners', 'Corners (' + mc + '/4)', mc === 4);
-    setClaim('claim-full', 'Full House (' + total + '/15)', total === 15);
-  }
+        function generateValidTicket() {
+          while (true) {
+            var colCounts = [],
+              i;
+            for (i = 0; i < 9; i++) colCounts.push(1);
+            var extra = 6;
+            while (extra > 0) {
+              var c = Math.floor(Math.random() * 9);
+              if (colCounts[c] < 3) {
+                colCounts[c]++;
+                extra--;
+              }
+            }
+            var layout = [
+              [0, 0, 0, 0, 0, 0, 0, 0, 0],
+              [0, 0, 0, 0, 0, 0, 0, 0, 0],
+              [0, 0, 0, 0, 0, 0, 0, 0, 0],
+            ];
+            var rowCounts = [0, 0, 0],
+              valid = true;
+            var order = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]).sort(
+              function (a, b) {
+                return colCounts[b] - colCounts[a];
+              },
+            );
+            for (var oi = 0; oi < 9 && valid; oi++) {
+              var col = order[oi];
+              var rows = shuffle([0, 1, 2])
+                .filter(function (r) {
+                  return rowCounts[r] < 5;
+                })
+                .sort(function (a, b) {
+                  return rowCounts[a] - rowCounts[b] || Math.random() - 0.5;
+                });
+              if (rows.length < colCounts[col]) {
+                valid = false;
+                break;
+              }
+              for (i = 0; i < colCounts[col]; i++) {
+                layout[rows[i]][col] = 1;
+                rowCounts[rows[i]]++;
+              }
+            }
+            if (
+              !valid ||
+              rowCounts[0] !== 5 ||
+              rowCounts[1] !== 5 ||
+              rowCounts[2] !== 5
+            )
+              continue;
+            var ticket = [
+              [0, 0, 0, 0, 0, 0, 0, 0, 0],
+              [0, 0, 0, 0, 0, 0, 0, 0, 0],
+              [0, 0, 0, 0, 0, 0, 0, 0, 0],
+            ];
+            for (var c2 = 0; c2 < 9; c2++) {
+              var min = c2 === 0 ? 1 : c2 * 10,
+                max = c2 === 8 ? 90 : c2 * 10 + 9,
+                pool = [];
+              for (var n = min; n <= max; n++) pool.push(n);
+              var picked = shuffle(pool)
+                .slice(0, colCounts[c2])
+                .sort(function (a, b) {
+                  return a - b;
+                });
+              var idx = 0;
+              for (var r2 = 0; r2 < 3; r2++)
+                if (layout[r2][c2] === 1) ticket[r2][c2] = picked[idx++];
+            }
+            return ticket;
+          }
+        }
 
-  /* ---------- Wiring ---------- */
-  $('tab-host').addEventListener('click', function () { switchTab('host'); });
-  $('tab-player').addEventListener('click', function () { switchTab('player'); });
-  $('btn-next').addEventListener('click', callNextNumber);
-  $('btn-reset').addEventListener('click', resetGame);
-  $('btn-gen-link').addEventListener('click', createShareLink);
-  $('btn-copy-link').addEventListener('click', function () {
-    var v = $('share-url-output').value; if (v) copyText(v, 'Ticket link copied!');
-  });
-  $('btn-wa-link').addEventListener('click', function () {
-    var url = $('share-url-output').value; if (!url) return;
-    var name = $('player-name-input').value.trim();
-    var msg = (name ? 'Hi ' + name + '! ' : '') + 'Here is your Tambola ticket: ' + url;
-    window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
-  });
-  $('btn-new-ticket').addEventListener('click', function () {
-    history.replaceState({}, '', location.pathname);
-    renderTicket(generateValidTicket(), '');
-  });
-  $('btn-share-ticket').addEventListener('click', function () {
-    copyText(linkFor(currentTicket, ''), 'Ticket link copied!');
-  });
+        /* ---------- Share links (hash: #t-<27 numbers>-<name words>) ---------- */
+        function encodeTicket(ticket, name) {
+          var flat = ticket[0].concat(ticket[1], ticket[2]).join("-");
+          var clean = (name || "")
+            .replace(/[^a-zA-Z0-9 ]/g, "")
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .join("-");
+          return "t-" + flat + (clean ? "-" + clean : "");
+        }
+        function decodeTicket(code) {
+          try {
+            var p = code.replace(/^#/, "").split("-");
+            if (p[0] !== "t") return null;
+            var nums = p.slice(1, 28).map(Number);
+            if (
+              nums.length !== 27 ||
+              nums.some(function (x) {
+                return isNaN(x) || x < 0 || x > 90;
+              })
+            )
+              return null;
+            return {
+              ticket: [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)],
+              name: p.slice(28).join(" "),
+            };
+          } catch (e) {
+            return null;
+          }
+        }
+        function linkFor(ticket, name) {
+          return (
+            location.origin +
+            location.pathname +
+            "#" +
+            encodeTicket(ticket, name)
+          );
+        }
+        function copyText(text, msg) {
+          function fallback() {
+            prompt("Copy this link:", text);
+          }
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(function () {
+              alert(msg);
+            }, fallback);
+          } else fallback();
+        }
+        function createShareLink() {
+          var name = $("player-name-input").value.trim();
+          $("share-url-output").value = linkFor(generateValidTicket(), name);
+          $("generated-link-row").style.display = "flex";
+        }
 
-  buildMasterBoard();
-  var decoded = null;
-  var q = new URLSearchParams(location.search).get('ticket');
-  if (location.hash.length > 1) decoded = decodeTicket(location.hash);
-  if (!decoded && q) {
-    try {
-      var parts = q.split('~'), nums = parts[0].split('-').map(Number);
-      if (nums.length === 27 && !nums.some(isNaN))
-        decoded = { ticket: [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)], name: (parts[1] || '').replace(/_/g, ' ') };
-    } catch (e) {}
-  }
-  if (decoded) { renderTicket(decoded.ticket, decoded.name); switchTab('player'); }
-  else renderTicket(generateValidTicket(), '');
-})();
-</script>
-</body>
+        /* ---------- Player ticket ---------- */
+        function renderTicket(ticket, ownerName) {
+          currentTicket = ticket;
+          markedSet.clear();
+          myClaims = {};
+          if (typeof playerPublish === "function" && room) playerPublish();
+          $("ticket-owner").textContent = ownerName
+            ? ownerName + "’s Ticket"
+            : "Your Tambola Ticket";
+          var g = $("ticket-grid");
+          g.innerHTML = "";
+          for (var r = 0; r < 3; r++)
+            for (var c = 0; c < 9; c++) {
+              (function (val) {
+                var cell = document.createElement("div");
+                if (val === 0) cell.className = "t-cell empty";
+                else {
+                  cell.className = "t-cell num";
+                  cell.textContent = val;
+                  cell.addEventListener("click", function () {
+                    if (markedSet.has(val)) {
+                      markedSet.delete(val);
+                      cell.classList.remove("marked");
+                    } else {
+                      markedSet.add(val);
+                      cell.classList.add("marked");
+                    }
+                    updateClaims();
+                  });
+                }
+                g.appendChild(cell);
+              })(ticket[r][c]);
+            }
+          updateClaims();
+        }
+        /* ---------- Live game (room) ---------- */
+        var room = null,
+          isHost = false,
+          myName = "",
+          myEpoch = 0,
+          myClaims = {};
+        var myPeerId = null,
+          liveCalled = [],
+          winners = {},
+          rej = {},
+          epoch = 0,
+          processed = {};
+        var PRIZES = [
+          ["early5", "Early Five"],
+          ["top", "Top Line"],
+          ["mid", "Middle Line"],
+          ["bot", "Bottom Line"],
+          ["corners", "Corners"],
+          ["full", "Full House"],
+        ];
+        function pname(p) {
+          return (PRIZES.filter(function (x) {
+            return x[0] === p;
+          })[0] || [0, p])[1];
+        }
+
+        function needed(t, prize) {
+          // t = 3 rows of 9
+          var rows = t.map(function (r) {
+            return r.filter(function (n) {
+              return n > 0;
+            });
+          });
+          if (prize === "top") return rows[0];
+          if (prize === "mid") return rows[1];
+          if (prize === "bot") return rows[2];
+          if (prize === "corners")
+            return [rows[0][0], rows[0][4], rows[2][0], rows[2][4]];
+          if (prize === "full") return rows[0].concat(rows[1], rows[2]);
+          return null;
+        }
+        function claimValid(flat, prize, calledSet) {
+          var t = [flat.slice(0, 9), flat.slice(9, 18), flat.slice(18, 27)];
+          if (prize === "early5") {
+            return (
+              t[0].concat(t[1], t[2]).filter(function (n) {
+                return n > 0 && calledSet.has(n);
+              }).length >= 5
+            );
+          }
+          var need = needed(t, prize);
+          return (
+            need &&
+            need.every(function (n) {
+              return calledSet.has(n);
+            })
+          );
+        }
+
+        function hostPublish() {
+          if (!room) return;
+          room
+            .presence({
+              role: "host",
+              called: called,
+              winners: winners,
+              rej: rej,
+              epoch: epoch,
+            })
+            .catch(function () {});
+        }
+        function playerPublish() {
+          if (!room || isHost || !currentTicket) return;
+          var flat = currentTicket[0].concat(
+            currentTicket[1],
+            currentTicket[2],
+          );
+          room
+            .presence({
+              role: "player",
+              name: myName || "Player",
+              t: flat,
+              claims: myClaims,
+            })
+            .catch(function () {});
+        }
+
+        function renderWinners() {
+          var el = $("winners");
+          el.innerHTML = "";
+          var any = false;
+          PRIZES.forEach(function (p) {
+            var w = winners[p[0]];
+            if (!w) return;
+            any = true;
+            var d = document.createElement("div");
+            d.textContent = "🏆 " + p[1] + ": " + w.name;
+            el.appendChild(d);
+          });
+          if (!any)
+            el.innerHTML =
+              "<small>No winners yet. Claims from players are checked automatically.</small>";
+        }
+
+        function hostProcess(peers) {
+          var calledSet = new Set(called),
+            changed = false,
+            players = 0;
+          peers.forEach(function (p) {
+            var pr = p.presence || {};
+            if (pr.role !== "player") return;
+            players++;
+            var cl = pr.claims || {},
+              flat = pr.t;
+            if (!Array.isArray(flat) || flat.length !== 27) return;
+            Object.keys(cl).forEach(function (prize) {
+              var c = cl[prize];
+              if (!c || c.epoch !== epoch) return;
+              var key = p.peer + "|" + prize + "|" + c.ts;
+              if (processed[key]) return;
+              processed[key] = 1;
+              if (winners[prize]) return;
+              if (claimValid(flat, prize, calledSet)) {
+                winners[prize] = {
+                  name: String(pr.name || "Player").slice(0, 30),
+                  peer: p.peer,
+                };
+                changed = true;
+              } else {
+                rej[p.peer + "|" + prize] = c.ts;
+                changed = true;
+              }
+            });
+          });
+          $("peers-count").textContent =
+            players +
+            " player" +
+            (players === 1 ? "" : "s") +
+            " connected live";
+          if (changed) {
+            renderWinners();
+            hostPublish();
+          }
+        }
+
+        function renderLive(list) {
+          liveCalled = list;
+          var last = list.length ? list[list.length - 1] : "–";
+          $("p-last").textContent = last;
+          $("p-count").textContent = list.length + " / 90 called";
+          var rec = $("p-recent");
+          rec.innerHTML = "";
+          list
+            .slice(-8, -1)
+            .reverse()
+            .forEach(function (n) {
+              var sp = document.createElement("span");
+              sp.textContent = n;
+              rec.appendChild(sp);
+            });
+          var set = new Set(list);
+          for (var n = 1; n <= 90; n++)
+            $("pb" + n).classList.toggle("on", set.has(n));
+          if ($("auto-mark").checked) autoMark();
+        }
+        function autoMark() {
+          var cells = $("ticket-grid").querySelectorAll(".t-cell.num");
+          cells.forEach(function (cell) {
+            var v = Number(cell.textContent);
+            if (liveCalled.indexOf(v) >= 0 && !markedSet.has(v)) {
+              markedSet.add(v);
+              cell.classList.add("marked");
+            }
+          });
+          updateClaims();
+        }
+        function buildPBoard() {
+          var b = $("pboard");
+          b.innerHTML = "";
+          for (var n = 1; n <= 90; n++) {
+            var d = document.createElement("div");
+            d.id = "pb" + n;
+            d.textContent = n;
+            b.appendChild(d);
+          }
+        }
+
+        function playerHear(peers) {
+          var me = peers.filter(function (p) {
+            return p.isMe && p.sameTab;
+          })[0];
+          if (me) myPeerId = me.peer;
+          var h = peers.filter(function (p) {
+            return p.presence && p.presence.role === "host";
+          })[0];
+          if (!h) {
+            $("status").textContent = room
+              ? "Waiting for the host to start…"
+              : "Not connected to a live game. Mark numbers the host calls out.";
+            return;
+          }
+          var pr = h.presence;
+          $("status").textContent = "🟢 Live — connected to the host";
+          winners = pr.winners || {};
+          rej = pr.rej || {};
+          if (pr.epoch !== myEpoch) {
+            myEpoch = pr.epoch;
+            myClaims = {};
+            playerPublish();
+          }
+          renderLive(Array.isArray(pr.called) ? pr.called : []);
+          updateClaims();
+        }
+
+        function claim(prize) {
+          myClaims[prize] = { ts: Date.now(), epoch: myEpoch };
+          playerPublish();
+          updateClaims();
+        }
+
+        function updateClaims() {
+          var rows = currentTicket.map(function (row) {
+            return row.filter(function (n) {
+              return n > 0;
+            });
+          });
+          var m = rows.map(function (r) {
+            return r.filter(function (n) {
+              return markedSet.has(n);
+            }).length;
+          });
+          var total = m[0] + m[1] + m[2];
+          var corners = [rows[0][0], rows[0][4], rows[2][0], rows[2][4]];
+          var mc = corners.filter(function (n) {
+            return markedSet.has(n);
+          }).length;
+          var info = {
+            early5: ["Early Five (" + Math.min(total, 5) + "/5)", total >= 5],
+            top: ["Top Line (" + m[0] + "/5)", m[0] === 5],
+            mid: ["Middle Line (" + m[1] + "/5)", m[1] === 5],
+            bot: ["Bottom Line (" + m[2] + "/5)", m[2] === 5],
+            corners: ["Corners (" + mc + "/4)", mc === 4],
+            full: ["Full House (" + total + "/15)", total === 15],
+          };
+
+          PRIZES.forEach(function (p) {
+            var id = p[0],
+              el = $("claim-" + id),
+              txt = info[id][0],
+              done = info[id][1];
+            var w = winners[id],
+              c = myClaims[id];
+            el.className = "claim";
+            el.innerHTML = "";
+            var label = document.createElement("div");
+            var btn = null;
+            if (w && myPeerId && w.peer === myPeerId) {
+              el.classList.add("won");
+              label.textContent = "🏆 " + pname(id) + ": YOU WON!";
+            } else if (w) {
+              el.classList.add("lost");
+              label.textContent = pname(id) + " won by " + w.name;
+            } else if (c && c.epoch === myEpoch) {
+              var bad = myPeerId && rej[myPeerId + "|" + id] === c.ts;
+              if (bad) {
+                el.classList.add("bad");
+                label.textContent =
+                  "❌ " + pname(id) + ": rejected — some numbers not called";
+                btn = "Claim again";
+              } else
+                label.textContent =
+                  "⏳ " + pname(id) + ": claim sent, checking…";
+            } else {
+              label.textContent = txt;
+              if (done) {
+                el.classList.add("won");
+                label.textContent = "🎉 " + txt;
+                btn = room ? "Claim!" : null;
+              }
+            }
+            el.appendChild(label);
+            if (btn) {
+              var b = document.createElement("button");
+              b.textContent = btn;
+              b.addEventListener("click", function () {
+                claim(id);
+              });
+              el.appendChild(b);
+            }
+          });
+        }
+
+        /* ---------- Wiring ---------- */
+        $("tab-host").addEventListener("click", function () {
+          switchTab("host");
+        });
+        $("tab-player").addEventListener("click", function () {
+          switchTab("player");
+        });
+        $("btn-next").addEventListener("click", callNextNumber);
+        $("btn-reset").addEventListener("click", resetGame);
+        $("btn-gen-link").addEventListener("click", createShareLink);
+        $("btn-copy-link").addEventListener("click", function () {
+          var v = $("share-url-output").value;
+          if (v) copyText(v, "Ticket link copied!");
+        });
+        $("btn-wa-link").addEventListener("click", function () {
+          var url = $("share-url-output").value;
+          if (!url) return;
+          var name = $("player-name-input").value.trim();
+          var msg =
+            (name ? "Hi " + name + "! " : "") +
+            "Here is your Tambola ticket: " +
+            url;
+          window.open(
+            "https://wa.me/?text=" + encodeURIComponent(msg),
+            "_blank",
+          );
+        });
+        $("btn-new-ticket").addEventListener("click", function () {
+          history.replaceState({}, "", location.pathname);
+          renderTicket(generateValidTicket(), "");
+          myClaims = {};
+          playerPublish();
+        });
+        $("btn-share-ticket").addEventListener("click", function () {
+          copyText(linkFor(currentTicket, ""), "Ticket link copied!");
+        });
+
+        $("my-name").addEventListener("input", function () {
+          myName = this.value.trim();
+          playerPublish();
+          updateClaims();
+        });
+        $("auto-mark").addEventListener("change", function () {
+          if (this.checked) autoMark();
+        });
+        buildMasterBoard();
+        buildPBoard();
+        var decoded = null;
+        var q = new URLSearchParams(location.search).get("ticket");
+        if (location.hash.length > 1) decoded = decodeTicket(location.hash);
+        if (!decoded && q) {
+          try {
+            var parts = q.split("~"),
+              nums = parts[0].split("-").map(Number);
+            if (nums.length === 27 && !nums.some(isNaN))
+              decoded = {
+                ticket: [
+                  nums.slice(0, 9),
+                  nums.slice(9, 18),
+                  nums.slice(18, 27),
+                ],
+                name: (parts[1] || "").replace(/_/g, " "),
+              };
+          } catch (e) {}
+        }
+        if (decoded) {
+          renderTicket(decoded.ticket, decoded.name);
+          switchTab("player");
+          myName = decoded.name;
+          $("my-name").value = decoded.name;
+        } else renderTicket(generateValidTicket(), "");
+        var hasTicketLink = !!decoded;
+        if (hasTicketLink) $("tab-host").style.display = "none";
+        renderLive([]);
+        $("status").textContent =
+          "Not connected to a live game. Mark numbers the host calls out.";
+        epoch = Date.now();
+
+        (async function () {
+          try {
+            var user = window.claude && (await claude.use("user"));
+            isHost = user ? await user.canEdit() : false;
+          } catch (e) {
+            isHost = false;
+          }
+          if (isHost) $("tab-host").style.display = "";
+          if (!hasTicketLink && !isHost && !window.claude)
+            $("tab-host").style.display = "";
+          try {
+            room = window.claude ? await claude.use("room") : null;
+          } catch (e) {
+            room = null;
+          }
+          if (!room) return;
+          if (isHost) {
+            room.onPeers(function (ch) {
+              hostProcess(ch.peers);
+            });
+            hostPublish();
+          } else {
+            room.onPeers(function (ch) {
+              playerHear(ch.peers);
+            });
+            playerPublish();
+            $("status").textContent = "Waiting for the host to start…";
+          }
+          updateClaims();
+        })();
+      })();
+    </script>
+  </body>
 </html>
