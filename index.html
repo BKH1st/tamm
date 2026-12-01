@@ -1,427 +1,265 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tambola / Housie Live</title>
-  <style>
-    :root {
-      --primary: #2563eb;
-      --primary-dark: #1d4ed8;
-      --accent: #16a34a;
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #cbd5e1;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-    .container { max-width: 900px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: 16px; }
-    header h1 { margin: 0 0 8px; font-size: 1.8rem; }
-    .tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
-    .tab-btn {
-      padding: 10px 20px; border: 2px solid var(--primary); background: #fff;
-      color: var(--primary); font-weight: 700; border-radius: 8px; cursor: pointer;
-    }
-    .tab-btn.active { background: var(--primary); color: #fff; }
-    .panel { display: none; background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
-    .panel.active { display: block; }
-
-    /* Host Mode Styles */
-    .caller-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-    .current-ball {
-      width: 90px; height: 90px; border-radius: 50%; background: var(--primary); color: #fff;
-      display: flex; align-items: center; justify-content: center; font-size: 2.4rem; font-weight: 800;
-      box-shadow: 0 6px 16px rgba(37,99,235,0.35);
-    }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    button.action {
-      padding: 12px 18px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 1rem;
-    }
-    .btn-call { background: var(--accent); color: #fff; }
-    .btn-call:hover { background: #15803d; }
-    .btn-reset { background: #ef4444; color: #fff; }
-    .btn-share { background: var(--primary); color: #fff; }
-    .btn-wa { background: #25D366; color: #fff; }
-    .history { font-size: 0.95rem; color: var(--muted); margin-bottom: 14px; }
-    .board {
-      display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px;
-    }
-    .cell-num {
-      aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
-      border: 1px solid var(--border); border-radius: 6px; font-weight: 600; font-size: 0.95rem;
-      background: #f8fafc; color: #64748b; transition: 0.2s;
-    }
-    .cell-num.called { background: var(--primary); color: #fff; border-color: var(--primary-dark); font-weight: 800; }
-
-    /* Share Box */
-    .share-box {
-      margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border);
-    }
-    .share-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .share-row input {
-      flex: 1; min-width: 220px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;
-    }
-
-    /* Player Mode Styles */
-    .ticket-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
-    .ticket-grid {
-      display: grid; grid-template-columns: repeat(9, 1fr); border: 3px solid #1e293b; border-radius: 8px; overflow: hidden;
-      background: #fff;
-    }
-    .t-cell {
-      aspect-ratio: 1.1; border: 1px solid #94a3b8; display: flex; align-items: center; justify-content: center;
-      font-size: 1.25rem; font-weight: 800; user-select: none;
-    }
-    .t-cell.empty { background: #e2e8f0; }
-    .t-cell.num { cursor: pointer; background: #fff; color: #0f172a; }
-    .t-cell.num.marked { background: #fef08a; color: #b91c1c; position: relative; }
-    .t-cell.num.marked::after {
-      content: "✕"; position: absolute; font-size: 1.8rem; color: rgba(220, 38, 38, 0.55);
-    }
-
-    .claims { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 20px; }
-    .claim-badge {
-      padding: 10px; border-radius: 8px; border: 1px solid var(--border); text-align: center;
-      font-weight: 700; font-size: 0.9rem; background: #f8fafc; color: var(--muted);
-    }
-    .claim-badge.won { background: #dcfce7; border-color: #16a34a; color: #15803d; }
-
-    @media (max-width: 600px) {
-      .t-cell { font-size: 1rem; }
-      .cell-num { font-size: 0.8rem; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tambola</title>
+<style>
+:root{--bg:#fdf6e9;--card:#fff;--ink:#2b2118;--mute:#8a7a68;--acc:#c2410c;--acc2:#fed7aa;--line:#e7d9c3;--win:#15803d;--winbg:#dcfce7;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1712;--card:#27201a;--ink:#f5ebdc;--mute:#a69784;--acc:#fb923c;--acc2:#7c2d12;--line:#3d3228;--win:#86efac;--winbg:#14532d}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
+main{max-width:640px;margin:0 auto}
+h1{margin:0 0 12px;font-size:1.5rem}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;border-radius:10px}
+button.primary,.tabs button.active{background:var(--acc);border-color:var(--acc);color:#fff}
+.panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.panel.show{display:block}
+#called{font-size:4rem;font-weight:700;text-align:center;color:var(--acc);margin:4px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+#board{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:12px}
+#board div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;font-size:.8rem;color:var(--mute)}
+#board div.on{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+input[type=text]{font:inherit;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);flex:1;min-width:0}
+#generated-link-row{display:none}
+#ticket-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin:12px 0}
+.t-cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:8px;font-weight:700;font-size:1.05rem}
+.t-cell.empty{background:var(--acc2);opacity:.5}
+.t-cell.num{border:2px solid var(--line);cursor:pointer;user-select:none}
+.t-cell.marked{background:var(--acc);color:#fff;border-color:var(--acc)}
+#claims{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.claim{padding:8px;border:1px solid var(--line);border-radius:8px;font-size:.9rem;color:var(--mute)}
+.claim.won{background:var(--winbg);color:var(--win);border-color:var(--win);font-weight:700}
+h2{font-size:1.1rem;margin:0}
+small{color:var(--mute)}
+</style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <h1>🎱 Tambola / Housie</h1>
-    <div class="tabs">
-      <button class="tab-btn active" id="tab-host" onclick="switchTab('host')">🎙️ Host / Caller</button>
-      <button class="tab-btn" id="tab-player" onclick="switchTab('player')">🎟️ Player Ticket</button>
-    </div>
-  </header>
-
-  <!-- HOST / CALLER PANEL -->
-  <section id="panel-host" class="panel active">
-    <div class="caller-top">
-      <div style="display:flex; align-items:center; gap:16px;">
-        <div class="current-ball" id="current-num">--</div>
-        <div>
-          <div style="font-weight:700; font-size:1.1rem;" id="call-phrase">Ready to start!</div>
-          <div style="color:var(--muted); font-size:0.9rem;">Called: <span id="called-count">0</span> / 90</div>
-        </div>
-      </div>
-      <div class="controls">
-        <button class="action btn-call" onclick="callNextNumber()">Call Next Number</button>
-        <label style="font-size:0.9rem; font-weight:600; cursor:pointer;">
-          <input type="checkbox" id="voice-toggle" checked /> 🔊 Voice
-        </label>
-        <button class="action btn-reset" onclick="resetGame()">Reset</button>
-      </div>
-    </div>
-
-    <div class="history">Last 5 numbers: <strong id="last-five">None yet</strong></div>
-    <div class="board" id="master-board"></div>
-
-    <div class="share-box">
-      <strong>📤 Share Unique Player Ticket Links (WhatsApp / Friends):</strong>
-      <p style="margin:4px 0 8px; font-size:0.9rem; color:var(--muted);">
-        Generate a unique ticket URL for each player. When they open it, it opens directly in Player Mode with their assigned ticket!
-      </p>
-      <div class="share-row">
-        <input type="text" id="player-name-input" placeholder="Optional: Player Name (e.g. Rahul)" />
-        <button class="action btn-share" onclick="createShareLink()">Generate Ticket Link</button>
-      </div>
-      <div class="share-row" id="generated-link-row" style="display:none;">
-        <input type="text" id="share-url-output" readonly />
-        <button class="action btn-call" onclick="copyShareLink()">Copy</button>
-        <button class="action btn-wa" onclick="sendWhatsApp()">WhatsApp</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- PLAYER PANEL -->
-  <section id="panel-player" class="panel">
-    <div class="ticket-header">
-      <div>
-        <strong id="ticket-owner" style="font-size:1.1rem;">Your Tambola Ticket</strong>
-        <div style="font-size:0.85rem; color:var(--muted);">Tap numbers as the host calls them</div>
-      </div>
-      <div style="display:flex; gap:8px;">
-        <button class="action btn-share" onclick="loadNewRandomTicket()">New Ticket</button>
-        <button class="action btn-call" onclick="copyCurrentPlayerTicket()">Share Ticket</button>
-      </div>
-    </div>
-
-    <div class="ticket-grid" id="ticket-grid"></div>
-
-    <div class="claims">
-      <div class="claim-badge" id="claim-early5">Early Five (0/5)</div>
-      <div class="claim-badge" id="claim-top">Top Line (0/5)</div>
-      <div class="claim-badge" id="claim-mid">Middle Line (0/5)</div>
-      <div class="claim-badge" id="claim-bot">Bottom Line (0/5)</div>
-      <div class="claim-badge" id="claim-corners">Corners (0/4)</div>
-      <div class="claim-badge" id="claim-full">Full House (0/15)</div>
-    </div>
-  </section>
+<main>
+<h1>🎲 Tambola</h1>
+<div class="tabs">
+<button id="tab-host" class="active">Host</button>
+<button id="tab-player">My Ticket</button>
 </div>
 
+<section id="panel-host" class="panel show">
+<div id="called">–</div>
+<div class="row" style="justify-content:center"><small id="count">0 / 90 called</small></div>
+<div class="row" style="justify-content:center">
+<button id="btn-next" class="primary">Call next number</button>
+<button id="btn-reset">Reset</button>
+</div>
+<div id="board"></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+<h2>Create a ticket for a player</h2>
+<div class="row"><input type="text" id="player-name-input" placeholder="Player name (optional)"><button id="btn-gen-link">Generate link</button></div>
+<div class="row" id="generated-link-row">
+<input type="text" id="share-url-output" readonly>
+<button id="btn-copy-link">Copy</button>
+<button id="btn-wa-link">WhatsApp</button>
+</div>
+</section>
+
+<section id="panel-player" class="panel">
+<h2 id="ticket-owner">Your Tambola Ticket</h2>
+<small>Tap a number to mark it.</small>
+<div id="ticket-grid"></div>
+<div id="claims">
+<div class="claim" id="claim-early5"></div><div class="claim" id="claim-top"></div>
+<div class="claim" id="claim-mid"></div><div class="claim" id="claim-bot"></div>
+<div class="claim" id="claim-corners"></div><div class="claim" id="claim-full"></div>
+</div>
+<div class="row" style="margin-top:14px">
+<button id="btn-new-ticket">New ticket</button>
+<button id="btn-share-ticket">Copy ticket link</button>
+</div>
+</section>
+</main>
+
 <script>
-  let calledNumbers = [];
-  let currentTicket = [];
-  let markedSet = new Set();
+(function () {
+  var called = [], calledSet = new Set(), currentTicket = null, markedSet = new Set();
+  function $(id) { return document.getElementById(id); }
 
-  function switchTab(mode) {
-    document.getElementById('tab-host').classList.toggle('active', mode === 'host');
-    document.getElementById('tab-player').classList.toggle('active', mode === 'player');
-    document.getElementById('panel-host').classList.toggle('active', mode === 'host');
-    document.getElementById('panel-player').classList.toggle('active', mode === 'player');
+  function switchTab(t) {
+    $('tab-host').classList.toggle('active', t === 'host');
+    $('tab-player').classList.toggle('active', t === 'player');
+    $('panel-host').classList.toggle('show', t === 'host');
+    $('panel-player').classList.toggle('show', t === 'player');
   }
 
+  /* ---------- Host board ---------- */
   function buildMasterBoard() {
-    const board = document.getElementById('master-board');
-    board.innerHTML = '';
-    for (let i = 1; i <= 90; i++) {
-      const div = document.createElement('div');
-      div.className = 'cell-num' + (calledNumbers.includes(i) ? ' called' : '');
-      div.id = 'board-' + i;
-      div.textContent = i;
-      board.appendChild(div);
+    var b = $('board'); b.innerHTML = '';
+    for (var n = 1; n <= 90; n++) {
+      var d = document.createElement('div');
+      d.id = 'b' + n; d.textContent = n; b.appendChild(d);
     }
   }
-
   function callNextNumber() {
-    if (calledNumbers.length >= 90) {
-      alert('All 90 numbers have been called!');
-      return;
-    }
-    let num;
-    do {
-      num = Math.floor(Math.random() * 90) + 1;
-    } while (calledNumbers.includes(num));
+    if (called.length >= 90) return;
+    var n;
+    do { n = Math.floor(Math.random() * 90) + 1; } while (calledSet.has(n));
+    calledSet.add(n); called.push(n);
+    $('b' + n).classList.add('on');
+    $('called').textContent = n;
+    $('count').textContent = called.length + ' / 90 called';
+    if (called.length === 90) $('btn-next').disabled = true;
+  }
+  function resetGame() {
+    if (called.length && !confirm('Reset the game?')) return;
+    called = []; calledSet.clear();
+    $('btn-next').disabled = false;
+    $('called').textContent = '–';
+    $('count').textContent = '0 / 90 called';
+    buildMasterBoard();
+  }
 
-    calledNumbers.push(num);
-    document.getElementById('current-num').textContent = num;
-    document.getElementById('called-count').textContent = calledNumbers.length;
-    document.getElementById('board-' + num).classList.add('called');
-
-    const last5 = calledNumbers.slice(-5).reverse().join(', ');
-    document.getElementById('last-five').textContent = last5;
-
-    const phrase = num < 10 ? 'Single number ' + num : 'Number ' + num;
-    document.getElementById('call-phrase').textContent = phrase;
-
-    if (document.getElementById('voice-toggle').checked && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(phrase);
-      utter.rate = 0.95;
-      window.speechSynthesis.speak(utter);
+  /* ---------- Ticket generation ---------- */
+  function shuffle(a) { return a.sort(function () { return Math.random() - 0.5; }); }
+  function generateValidTicket() {
+    while (true) {
+      var colCounts = [], i;
+      for (i = 0; i < 9; i++) colCounts.push(1);
+      var extra = 6;
+      while (extra > 0) {
+        var c = Math.floor(Math.random() * 9);
+        if (colCounts[c] < 3) { colCounts[c]++; extra--; }
+      }
+      var layout = [[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0]];
+      var rowCounts = [0, 0, 0], valid = true;
+      var order = shuffle([0,1,2,3,4,5,6,7,8]).sort(function (a, b) { return colCounts[b] - colCounts[a]; });
+      for (var oi = 0; oi < 9 && valid; oi++) {
+        var col = order[oi];
+        var rows = shuffle([0,1,2]).filter(function (r) { return rowCounts[r] < 5; })
+          .sort(function (a, b) { return rowCounts[a] - rowCounts[b] || Math.random() - 0.5; });
+        if (rows.length < colCounts[col]) { valid = false; break; }
+        for (i = 0; i < colCounts[col]; i++) { layout[rows[i]][col] = 1; rowCounts[rows[i]]++; }
+      }
+      if (!valid || rowCounts[0] !== 5 || rowCounts[1] !== 5 || rowCounts[2] !== 5) continue;
+      var ticket = [[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0]];
+      for (var c2 = 0; c2 < 9; c2++) {
+        var min = c2 === 0 ? 1 : c2 * 10, max = c2 === 8 ? 90 : c2 * 10 + 9, pool = [];
+        for (var n = min; n <= max; n++) pool.push(n);
+        var picked = shuffle(pool).slice(0, colCounts[c2]).sort(function (a, b) { return a - b; });
+        var idx = 0;
+        for (var r2 = 0; r2 < 3; r2++) if (layout[r2][c2] === 1) ticket[r2][c2] = picked[idx++];
+      }
+      return ticket;
     }
   }
 
-  function resetGame() {
-    if (!confirm('Reset the 1–90 caller board?')) return;
-    calledNumbers = [];
-    document.getElementById('current-num').textContent = '--';
-document.getElementById('called-count').textContent = '0';
-document.getElementById('last-five').textContent = 'None yet';
-document.getElementById('call-phrase').textContent = 'Ready to start!';
-buildMasterBoard();
-}
-function generateValidTicket() {
-while (true) {
-const colCounts = new Array(9).fill(1);
-let remaining = 6;
-while (remaining > 0) {
-const c = Math.floor(Math.random() * 9);
-if (colCounts.at(c) < 3) {
-colCounts.splice(c, 1, colCounts.at(c) + 1);
-remaining--;
-}
-}
-const layout = [
-new Array(9).fill(0),
-new Array(9).fill(0),
-new Array(9).fill(0)
-];
-const rowCounts = new Array(3).fill(0);
-let valid = true;
-const colsOrder = Array.from({ length: 9 }, (_, i) => i).sort(
-(a, b) => colCounts.at(b) - colCounts.at(a)
-);
-for (const c of colsOrder) {
-const needed = colCounts.at(c);
-const availableRows = Array.from({ length: 3 }, (_, r) => r).filter(
-(r) => rowCounts.at(r) < 5
-);
-if (availableRows.length < needed) {
-valid = false;
-break;
-}
-availableRows.sort(
-(a, b) => rowCounts.at(a) - rowCounts.at(b) || Math.random() - 0.5
-);
-for (let i = 0; i < needed; i++) {
-const r = availableRows.at(i);
-layout.at(r).splice(c, 1, 1);
-rowCounts.splice(r, 1, rowCounts.at(r) + 1);
-}
-}
-if (!valid || rowCounts.some((cnt) => cnt !== 5)) continue;
-const ticket = [
-new Array(9).fill(0),
-new Array(9).fill(0),
-new Array(9).fill(0)
-];
-for (let c = 0; c < 9; c++) {
-const min = c === 0 ? 1 : c * 10;
-const max = c === 8 ? 90 : c * 10 + 9;
-const pool = [];
-for (let n = min; n <= max; n++) pool.push(n);
-pool.sort(() => Math.random() - 0.5);
-const picked = pool.slice(0, colCounts.at(c)).sort((a, b) => a - b);
-let idx = 0;
-for (let r = 0; r < 3; r++) {
-if (layout.at(r).at(c) === 1) {
-ticket.at(r).splice(c, 1, picked.at(idx++));
-}
-}
-}
-return ticket;
-}
-}
-// --- WHATSAPP-SAFE ENCODE / DECODE ---
-function encodeTicket(ticket, playerName) {
-const flat = ticket.flat().join('-');
-const cleanName = (playerName || '').replace(/[^a-zA-Z0-9 ]/g, '').trim().replace(/\s+/g, '_');
-return cleanName ? flat + '~' + cleanName : flat;
-}
-function decodeTicket(encoded) {
-try {
-const parts = encoded.split('~');
-const numsStr = parts.at(0) || '';
-const rawName = parts.at(1) || '';
-const nums = numsStr.split('-').map(Number);
-if (nums.length !== 27 || nums.some(isNaN)) return null;
-const grid = [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)];
-return { ticket: grid, name: rawName.replace(/_/g, ' ') };
-} catch (e) {
-return null;
-}
-}
-function createShareLink() {
-const name = document.getElementById('player-name-input').value.trim();
-const t = generateValidTicket();
-const code = encodeTicket(t, name);
-const baseUrl = window.location.origin + window.location.pathname;
-const fullUrl = baseUrl + '?ticket=' + code;
-document.getElementById('share-url-output').value = fullUrl;
-document.getElementById('generated-link-row').style.display = 'flex';
-}
-function copyShareLink() {
-const input = document.getElementById('share-url-output');
-input.select();
-if (navigator.clipboard && window.isSecureContext) {
-navigator.clipboard.writeText(input.value);
-} else {
-document.execCommand('copy');
-}
-alert('Ticket link copied!');
-}
-function sendWhatsApp() {
-const url = document.getElementById('share-url-output').value;
-if (!url) return;
-const name = document.getElementById('player-name-input').value.trim();
-const msg = (name ? 'Hi ' + name + '! ' : '') + 'Here is your Tambola ticket: ' + url;
-window.open('whatsapp.com' + encodeURIComponent(msg), '_blank');
-}
-function copyCurrentPlayerTicket() {
-const code = encodeTicket(currentTicket, '');
-const baseUrl = window.location.origin + window.location.pathname;
-const url = baseUrl + '?ticket=' + code;
-if (navigator.clipboard && window.isSecureContext) {
-navigator.clipboard.writeText(url);
-} else {
-prompt('Copy your ticket link:', url);
-}
-alert('Your current ticket link is ready to share!');
-}
-// --- PLAYER TICKET RENDERING & CLAIMS ---
-function renderTicket(ticket, ownerName) {
-currentTicket = ticket;
-markedSet.clear();
-document.getElementById('ticket-owner').textContent = ownerName
-? ownerName + "'s Ticket"
-: 'Your Tambola Ticket';
-const gridEl = document.getElementById('ticket-grid');
-gridEl.innerHTML = '';
-for (let r = 0; r < 3; r++) {
-for (let c = 0; c < 9; c++) {
-const val = ticket.at(r).at(c);
-const cell = document.createElement('div');
-if (val === 0) {
-cell.className = 't-cell empty';
-} else {
-cell.className = 't-cell num';
-cell.textContent = val;
-cell.onclick = function () {
-if (markedSet.has(val)) {
-markedSet.delete(val);
-cell.classList.remove('marked');
-} else {
-markedSet.add(val);
-cell.classList.add('marked');
-}
-updateClaims();
-};
-}
-gridEl.appendChild(cell);
-}
-}
-updateClaims();
-}
-function updateClaims() {
-const row0 = currentTicket.at(0).filter((n) => n > 0);
-const row1 = currentTicket.at(1).filter((n) => n > 0);
-const row2 = currentTicket.at(2).filter((n) => n > 0);
-const m0 = row0.filter((n) => markedSet.has(n)).length;
-const m1 = row1.filter((n) => markedSet.has(n)).length;
-const m2 = row2.filter((n) => markedSet.has(n)).length;
-const totalMarked = m0 + m1 + m2;
-const corners = [row0.at(0), row0.at(-1), row2.at(0), row2.at(-1)];
-const mCorners = corners.filter((n) => markedSet.has(n)).length;
-setClaimState('claim-early5', 'Early Five (' + Math.min(totalMarked, 5) + '/5)', totalMarked >= 5);
-setClaimState('claim-top', 'Top Line (' + m0 + '/5)', m0 === 5);
-setClaimState('claim-mid', 'Middle Line (' + m1 + '/5)', m1 === 5);
-setClaimState('claim-bot', 'Bottom Line (' + m2 + '/5)', m2 === 5);
-setClaimState('claim-corners', 'Corners (' + mCorners + '/4)', mCorners === 4);
-setClaimState('claim-full', 'Full House (' + totalMarked + '/15)', totalMarked === 15);
-}
-function setClaimState(id, text, won) {
-const el = document.getElementById(id);
-el.textContent = won ? '🎉 ' + text : text;
-el.classList.toggle('won', won);
-}
-function loadNewRandomTicket() {
-window.history.replaceState({}, '', window.location.pathname);
-renderTicket(generateValidTicket(), '');
-}
-// --- INIT ON PAGE LOAD ---
-buildMasterBoard();
-const params = new URLSearchParams(window.location.search);
-const sharedCode = params.get('ticket');
-if (sharedCode) {
-const decoded = decodeTicket(sharedCode);
-if (decoded) {
-renderTicket(decoded.ticket, decoded.name);
-switchTab('player');
-} else {
-renderTicket(generateValidTicket(), '');
-}
-} else {
-renderTicket(generateValidTicket(), '');
-}
+  /* ---------- Share links (hash: #t-<27 numbers>-<name words>) ---------- */
+  function encodeTicket(ticket, name) {
+    var flat = ticket[0].concat(ticket[1], ticket[2]).join('-');
+    var clean = (name || '').replace(/[^a-zA-Z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean).join('-');
+    return 't-' + flat + (clean ? '-' + clean : '');
+  }
+  function decodeTicket(code) {
+    try {
+      var p = code.replace(/^#/, '').split('-');
+      if (p[0] !== 't') return null;
+      var nums = p.slice(1, 28).map(Number);
+      if (nums.length !== 27 || nums.some(function (x) { return isNaN(x) || x < 0 || x > 90; })) return null;
+      return { ticket: [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)], name: p.slice(28).join(' ') };
+    } catch (e) { return null; }
+  }
+  function linkFor(ticket, name) {
+    return location.origin + location.pathname + '#' + encodeTicket(ticket, name);
+  }
+  function copyText(text, msg) {
+    function fallback() { prompt('Copy this link:', text); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { alert(msg); }, fallback);
+    } else fallback();
+  }
+  function createShareLink() {
+    var name = $('player-name-input').value.trim();
+    $('share-url-output').value = linkFor(generateValidTicket(), name);
+    $('generated-link-row').style.display = 'flex';
+  }
+
+  /* ---------- Player ticket ---------- */
+  function renderTicket(ticket, ownerName) {
+    currentTicket = ticket; markedSet.clear();
+    $('ticket-owner').textContent = ownerName ? ownerName + "’s Ticket" : 'Your Tambola Ticket';
+    var g = $('ticket-grid'); g.innerHTML = '';
+    for (var r = 0; r < 3; r++) for (var c = 0; c < 9; c++) {
+      (function (val) {
+        var cell = document.createElement('div');
+        if (val === 0) cell.className = 't-cell empty';
+        else {
+          cell.className = 't-cell num'; cell.textContent = val;
+          cell.addEventListener('click', function () {
+            if (markedSet.has(val)) { markedSet.delete(val); cell.classList.remove('marked'); }
+            else { markedSet.add(val); cell.classList.add('marked'); }
+            updateClaims();
+          });
+        }
+        g.appendChild(cell);
+      })(ticket[r][c]);
+    }
+    updateClaims();
+  }
+  function setClaim(id, text, won) {
+    var el = $(id);
+    el.textContent = won ? '🎉 ' + text : text;
+    el.classList.toggle('won', won);
+  }
+  function updateClaims() {
+    var rows = currentTicket.map(function (row) { return row.filter(function (n) { return n > 0; }); });
+    var m = rows.map(function (r) { return r.filter(function (n) { return markedSet.has(n); }).length; });
+    var total = m[0] + m[1] + m[2];
+    var corners = [rows[0][0], rows[0][4], rows[2][0], rows[2][4]];
+    var mc = corners.filter(function (n) { return markedSet.has(n); }).length;
+    setClaim('claim-early5', 'Early Five (' + Math.min(total, 5) + '/5)', total >= 5);
+    setClaim('claim-top', 'Top Line (' + m[0] + '/5)', m[0] === 5);
+    setClaim('claim-mid', 'Middle Line (' + m[1] + '/5)', m[1] === 5);
+    setClaim('claim-bot', 'Bottom Line (' + m[2] + '/5)', m[2] === 5);
+    setClaim('claim-corners', 'Corners (' + mc + '/4)', mc === 4);
+    setClaim('claim-full', 'Full House (' + total + '/15)', total === 15);
+  }
+
+  /* ---------- Wiring ---------- */
+  $('tab-host').addEventListener('click', function () { switchTab('host'); });
+  $('tab-player').addEventListener('click', function () { switchTab('player'); });
+  $('btn-next').addEventListener('click', callNextNumber);
+  $('btn-reset').addEventListener('click', resetGame);
+  $('btn-gen-link').addEventListener('click', createShareLink);
+  $('btn-copy-link').addEventListener('click', function () {
+    var v = $('share-url-output').value; if (v) copyText(v, 'Ticket link copied!');
+  });
+  $('btn-wa-link').addEventListener('click', function () {
+    var url = $('share-url-output').value; if (!url) return;
+    var name = $('player-name-input').value.trim();
+    var msg = (name ? 'Hi ' + name + '! ' : '') + 'Here is your Tambola ticket: ' + url;
+    window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+  });
+  $('btn-new-ticket').addEventListener('click', function () {
+    history.replaceState({}, '', location.pathname);
+    renderTicket(generateValidTicket(), '');
+  });
+  $('btn-share-ticket').addEventListener('click', function () {
+    copyText(linkFor(currentTicket, ''), 'Ticket link copied!');
+  });
+
+  buildMasterBoard();
+  var decoded = null;
+  var q = new URLSearchParams(location.search).get('ticket');
+  if (location.hash.length > 1) decoded = decodeTicket(location.hash);
+  if (!decoded && q) {
+    try {
+      var parts = q.split('~'), nums = parts[0].split('-').map(Number);
+      if (nums.length === 27 && !nums.some(isNaN))
+        decoded = { ticket: [nums.slice(0, 9), nums.slice(9, 18), nums.slice(18, 27)], name: (parts[1] || '').replace(/_/g, ' ') };
+    } catch (e) {}
+  }
+  if (decoded) { renderTicket(decoded.ticket, decoded.name); switchTab('player'); }
+  else renderTicket(generateValidTicket(), '');
+})();
+</script>
+</body>
+</html>
