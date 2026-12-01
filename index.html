@@ -317,8 +317,12 @@
       <section id="panel-player" class="panel">
         <h2 id="ticket-owner">Your Tambola Ticket</h2>
         <div class="row">
-          <input type="text" id="my-name" placeholder="Your name" /><label
-            style="font-size: 0.85rem"
+          <input type="text" id="my-name" placeholder="Your name" /><input
+            type="text"
+            id="game-code"
+            placeholder="Game code"
+            style="max-width: 110px"
+          /><label style="font-size: 0.85rem"
             ><input type="checkbox" id="auto-mark" /> Auto-mark</label
           >
         </div>
@@ -349,7 +353,8 @@
 
     <script>
       (function () {
-        var called = [],
+        var connectHostAsPlayer = false,
+          called = [],
           calledSet = new Set(),
           currentTicket = null,
           markedSet = new Set();
@@ -516,11 +521,19 @@
           }
         }
         function linkFor(ticket, name) {
+          var nums = ticket[0].concat(ticket[1], ticket[2]).join("-");
+          var clean = (name || "")
+            .replace(/[^a-zA-Z0-9 ]/g, "")
+            .trim()
+            .replace(/\s+/g, "_");
           return (
             location.origin +
             location.pathname +
-            "#" +
-            encodeTicket(ticket, name)
+            "?" +
+            (gameId ? "game=" + gameId + "&" : "") +
+            "ticket=" +
+            nums +
+            (clean ? "~" + clean : "")
           );
         }
         function copyText(text, msg) {
@@ -633,33 +646,48 @@
           );
         }
 
+        var NTFY = "https://ntfy.sh/",
+          gameId = "",
+          connected = false,
+          es = null,
+          lastSeq = 0;
+        myPeerId = "p" + Math.random().toString(36).slice(2, 10);
+        function topic(k) {
+          return "tambola-" + gameId + "-" + k;
+        }
+        function post(k, obj) {
+          if (!gameId) return Promise.resolve();
+          return fetch(NTFY + topic(k), {
+            method: "POST",
+            body: JSON.stringify(obj),
+          }).catch(function () {});
+        }
+        function listen(k, onMsg, onState) {
+          var e = new EventSource(NTFY + topic(k) + "/sse?since=all");
+          e.onopen = function () {
+            if (onState) onState(true);
+          };
+          e.onerror = function () {
+            if (onState) onState(false);
+          };
+          e.onmessage = function (ev) {
+            try {
+              var d = JSON.parse(ev.data);
+              if (d.event === "message") onMsg(JSON.parse(d.message));
+            } catch (x) {}
+          };
+          return e;
+        }
         function hostPublish() {
-          if (!room) return;
-          room
-            .presence({
-              role: "host",
-              called: called,
-              winners: winners,
-              rej: rej,
-              epoch: epoch,
-            })
-            .catch(function () {});
+          post("s", {
+            called: called,
+            winners: winners,
+            rej: rej,
+            epoch: epoch,
+            seq: Date.now(),
+          });
         }
-        function playerPublish() {
-          if (!room || isHost || !currentTicket) return;
-          var flat = currentTicket[0].concat(
-            currentTicket[1],
-            currentTicket[2],
-          );
-          room
-            .presence({
-              role: "player",
-              name: myName || "Player",
-              t: flat,
-              claims: myClaims,
-            })
-            .catch(function () {});
-        }
+        function playerPublish() {}
 
         function renderWinners() {
           var el = $("winners");
@@ -678,45 +706,76 @@
               "<small>No winners yet. Claims from players are checked automatically.</small>";
         }
 
-        function hostProcess(peers) {
-          var calledSet = new Set(called),
-            changed = false,
-            players = 0;
-          peers.forEach(function (p) {
-            var pr = p.presence || {};
-            if (pr.role !== "player") return;
-            players++;
-            var cl = pr.claims || {},
-              flat = pr.t;
-            if (!Array.isArray(flat) || flat.length !== 27) return;
-            Object.keys(cl).forEach(function (prize) {
-              var c = cl[prize];
-              if (!c || c.epoch !== epoch) return;
-              var key = p.peer + "|" + prize + "|" + c.ts;
-              if (processed[key]) return;
-              processed[key] = 1;
-              if (winners[prize]) return;
-              if (claimValid(flat, prize, calledSet)) {
-                winners[prize] = {
-                  name: String(pr.name || "Player").slice(0, 30),
-                  peer: p.peer,
-                };
-                changed = true;
-              } else {
-                rej[p.peer + "|" + prize] = c.ts;
-                changed = true;
-              }
-            });
+        function hostClaim(c) {
+          if (
+            !c ||
+            c.epoch !== epoch ||
+            !Array.isArray(c.t) ||
+            c.t.length !== 27
+          )
+            return;
+          var key = c.peer + "|" + c.prize + "|" + c.ts;
+          if (processed[key]) return;
+          processed[key] = 1;
+          if (winners[c.prize]) return;
+          if (claimValid(c.t, c.prize, new Set(called)))
+            winners[c.prize] = {
+              name: String(c.name || "Player").slice(0, 30),
+              peer: c.peer,
+            };
+          else rej[c.peer + "|" + c.prize] = c.ts;
+          renderWinners();
+          hostPublish();
+        }
+        function hostRender() {
+          buildMasterBoard();
+          called.forEach(function (n) {
+            calledSet.add(n);
+            $("b" + n).classList.add("on");
           });
-          $("peers-count").textContent =
-            players +
-            " player" +
-            (players === 1 ? "" : "s") +
-            " connected live";
-          if (changed) {
-            renderWinners();
-            hostPublish();
+          $("called").textContent = called.length
+            ? called[called.length - 1]
+            : "–";
+          $("count").textContent = called.length + " / 90 called";
+          renderWinners();
+        }
+        function startHost() {
+          try {
+            gameId = localStorage.getItem("tambola-game") || "";
+          } catch (e) {}
+          if (!gameId) {
+            gameId = Math.random().toString(36).slice(2, 8);
+            try {
+              localStorage.setItem("tambola-game", gameId);
+            } catch (e) {}
           }
+          $("peers-count").textContent =
+            "Game code: " + gameId + " (links you generate include it)";
+          fetch(NTFY + topic("s") + "/json?poll=1&since=all")
+            .then(function (r) {
+              return r.text();
+            })
+            .then(function (txt) {
+              var st = null;
+              txt.split("\n").forEach(function (l) {
+                try {
+                  var d = JSON.parse(l);
+                  if (d.event === "message") st = JSON.parse(d.message);
+                } catch (x) {}
+              });
+              if (st && st.epoch) {
+                called = st.called || [];
+                winners = st.winners || {};
+                rej = st.rej || {};
+                epoch = st.epoch;
+                hostRender();
+              }
+            })
+            .catch(function () {})
+            .then(function () {
+              if (es) es.close();
+              es = listen("c", hostClaim);
+            });
         }
 
         function renderLive(list) {
@@ -761,36 +820,54 @@
           }
         }
 
-        function playerHear(peers) {
-          var me = peers.filter(function (p) {
-            return p.isMe && p.sameTab;
-          })[0];
-          if (me) myPeerId = me.peer;
-          var h = peers.filter(function (p) {
-            return p.presence && p.presence.role === "host";
-          })[0];
-          if (!h) {
-            $("status").textContent = room
-              ? "Waiting for the host to start…"
-              : "Not connected to a live game. Mark numbers the host calls out.";
+        function connectPlayer() {
+          if (es) {
+            es.close();
+            es = null;
+          }
+          connected = false;
+          lastSeq = 0;
+          if (!gameId) {
+            $("status").textContent =
+              "Enter the game code from your host to go live.";
             return;
           }
-          var pr = h.presence;
-          $("status").textContent = "🟢 Live — connected to the host";
-          winners = pr.winners || {};
-          rej = pr.rej || {};
-          if (pr.epoch !== myEpoch) {
-            myEpoch = pr.epoch;
-            myClaims = {};
-            playerPublish();
-          }
-          renderLive(Array.isArray(pr.called) ? pr.called : []);
-          updateClaims();
+          $("status").textContent = "Connecting…";
+          es = listen(
+            "s",
+            function (st) {
+              if (!st || st.seq < lastSeq) return;
+              lastSeq = st.seq;
+              connected = true;
+              $("status").textContent = "🟢 Live — connected to the host";
+              winners = st.winners || {};
+              rej = st.rej || {};
+              if (st.epoch !== myEpoch) {
+                myEpoch = st.epoch;
+                myClaims = {};
+              }
+              renderLive(Array.isArray(st.called) ? st.called : []);
+              updateClaims();
+            },
+            function (ok) {
+              if (!connected)
+                $("status").textContent = ok
+                  ? "Waiting for the host to start…"
+                  : "Connecting…";
+            },
+          );
         }
-
         function claim(prize) {
-          myClaims[prize] = { ts: Date.now(), epoch: myEpoch };
-          playerPublish();
+          var ts = Date.now();
+          myClaims[prize] = { ts: ts, epoch: myEpoch };
+          post("c", {
+            peer: myPeerId,
+            name: myName || "Player",
+            t: currentTicket[0].concat(currentTicket[1], currentTicket[2]),
+            prize: prize,
+            ts: ts,
+            epoch: myEpoch,
+          });
           updateClaims();
         }
 
@@ -851,7 +928,7 @@
               if (done) {
                 el.classList.add("won");
                 label.textContent = "🎉 " + txt;
-                btn = room ? "Claim!" : null;
+                btn = connected ? "Claim!" : null;
               }
             }
             el.appendChild(label);
@@ -938,42 +1015,26 @@
           $("my-name").value = decoded.name;
         } else renderTicket(generateValidTicket(), "");
         var hasTicketLink = !!decoded;
-        if (hasTicketLink) $("tab-host").style.display = "none";
         renderLive([]);
-        $("status").textContent =
-          "Not connected to a live game. Mark numbers the host calls out.";
         epoch = Date.now();
-
-        (async function () {
-          try {
-            var user = window.claude && (await claude.use("user"));
-            isHost = user ? await user.canEdit() : false;
-          } catch (e) {
-            isHost = false;
+        $("game-code").addEventListener("input", function () {
+          gameId = this.value.trim().toLowerCase();
+          connectPlayer();
+        });
+        if (hasTicketLink) {
+          $("tab-host").style.display = "none";
+          var g = new URLSearchParams(location.search).get("game");
+          if (g) {
+            gameId = g.toLowerCase();
+            $("game-code").value = gameId;
           }
-          if (isHost) $("tab-host").style.display = "";
-          if (!hasTicketLink && !isHost && !window.claude)
-            $("tab-host").style.display = "";
-          try {
-            room = window.claude ? await claude.use("room") : null;
-          } catch (e) {
-            room = null;
-          }
-          if (!room) return;
-          if (isHost) {
-            room.onPeers(function (ch) {
-              hostProcess(ch.peers);
-            });
-            hostPublish();
-          } else {
-            room.onPeers(function (ch) {
-              playerHear(ch.peers);
-            });
-            playerPublish();
-            $("status").textContent = "Waiting for the host to start…";
-          }
-          updateClaims();
-        })();
+          connectPlayer();
+        } else {
+          startHost();
+          connectHostAsPlayer = true;
+          $("status").textContent =
+            "Hosting: players see numbers on their own links. Use Host tab.";
+        }
       })();
     </script>
   </body>
